@@ -15,8 +15,8 @@ const PROLOGUE: [u8; 14] = [
 ];
 /// FUN_14027c1e0 (slide repeat map, slot).
 const SLIDE_HELD: usize = 0x14027c1e0;
-/// Pad manager (FUN_1402b3ca0): +8 DirectInput list (FUN_1402b3d70), +0x18 XInput
-/// (FUN_1402b4060), +0x28 FUN_1402b45b0's.
+/// Pad manager (FUN_1402b3ca0): +8 Steam Input list (FUN_1402b3d70), +0x18 XInput
+/// (FUN_1402b4060), +0x28 DirectInput (FUN_1402b45b0). `docs/RE/keyconfig.md`.
 const PADS: usize = 0x1411481f0;
 
 static TRAMPOLINE: AtomicUsize = AtomicUsize::new(0);
@@ -73,8 +73,8 @@ fn devices(head_at: usize) -> Vec<usize> {
     out
 }
 
-/// Right stick down: id 157 unless a DirectInput pad is present (its 157 is RX, FUN_1402b3d70 at
-/// 0x1402b3e67); then per device: XInput / third list bit 157, DirectInput RY (+0xc8) above
+/// Right stick down: id 157 unless a Steam Input pad is present (its 157 is RX, FUN_1402b3d70 at
+/// 0x1402b3e67); then per device: XInput / DirectInput bit 157, Steam Input RY (+0xc8) above
 /// deadzone (+0x27c) x 1000.
 fn rstick_down(down: &[u64; 3]) -> bool {
     let merged = down[2] >> (157 - 128) & 1 != 0;
@@ -82,14 +82,14 @@ fn rstick_down(down: &[u64; 3]) -> bool {
         return merged;
     };
     let mgr = mgr as usize;
-    let dinput = devices(mgr + 8);
-    if dinput.is_empty() {
+    let steam = devices(mgr + 8);
+    if steam.is_empty() {
         return merged;
     }
     let bit = |dev: usize, at: usize| rd_u64(dev + at).is_some_and(|w| w >> 29 & 1 != 0);
     devices(mgr + 0x18).into_iter().any(|d| bit(d, 0x48))
         || devices(mgr + 0x28).into_iter().any(|d| bit(d, 0x60))
-        || dinput.into_iter().any(|d| {
+        || steam.into_iter().any(|d| {
             let ry = rd::<4>(d + 0xc8).map(i32::from_le_bytes);
             let dz = rd::<4>(d + 0x27c).map(f32::from_le_bytes);
             matches!((ry, dz), (Some(ry), Some(dz)) if ry > (dz * 1000.0) as i32)

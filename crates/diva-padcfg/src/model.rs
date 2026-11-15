@@ -9,7 +9,7 @@ use diva_formats::bindings::{
 
 /// MM+ PC input id of each physical input (XInput FUN_1402b22c0 / FUN_1402b4060; stick
 /// directions: up = negative Y, allmmp.c FUN_14069fdf0's caller). Right stick down is
-/// `RSTICK_DOWN` (DirectInput's 157 is the right stick's right, FUN_1402b3d70).
+/// `RSTICK_DOWN` (Steam Input's 157 is the right stick's right, FUN_1402b3d70).
 pub const PHYS_ID: [u16; PHYS] = [
     11, 12, 13, 14, 152, 155, 153, 154, 156, 159, 157, 158, 3, 4, 5, 6, 9, 10, 8, 7,
 ];

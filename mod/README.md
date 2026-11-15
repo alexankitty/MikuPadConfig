@@ -34,6 +34,6 @@ it.
 One hook on the play input function (`FUN_140274230`, the per-button slot mask). Pad inputs are
 hidden from the game's own binding table during that call, and the configured slots of the held
 pad inputs are added back. Menus, the per-song key configs, and arcade controllers are untouched.
-The right stick's down direction is read from the axes on DirectInput pads, because there the
+The right stick's down direction is read from the axes on Steam Input controllers, because there the
 game's own bit for it reports the right stick's right instead. Details: `docs/RE/keyconfig.md`
 (MikuPadConfig) in the miku repository.
