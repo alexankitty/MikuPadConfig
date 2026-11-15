@@ -49,5 +49,11 @@ pub mod entry {
         if frame.is_multiple_of(60) {
             crate::config::reload(false);
         }
+        if frame.is_multiple_of(600) && crate::config::LOG_INPUT.load(Ordering::Relaxed) {
+            crate::log!(
+                "frame {frame}: {} play input calls",
+                crate::play::CALLS.load(Ordering::Relaxed)
+            );
+        }
     }
 }

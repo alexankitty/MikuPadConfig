@@ -20,6 +20,8 @@ const SLIDE_HELD: usize = 0x14027c1e0;
 const PADS: usize = 0x1411481f0;
 
 static TRAMPOLINE: AtomicUsize = AtomicUsize::new(0);
+/// Hook calls (`log_input`).
+pub static CALLS: AtomicUsize = AtomicUsize::new(0);
 /// Last pad slots per button (`log_input`).
 static LAST: [std::sync::atomic::AtomicU64; 8] =
     [const { std::sync::atomic::AtomicU64::new(0) }; 8];
@@ -97,6 +99,7 @@ fn rstick_down(down: &[u64; 3]) -> bool {
 extern "win64" fn hook(play: usize, input: usize, b: u32) -> u64 {
     let original: extern "win64" fn(usize, usize, u32) -> u64 =
         unsafe { std::mem::transmute(TRAMPOLINE.load(Ordering::SeqCst)) };
+    CALLS.fetch_add(1, Ordering::Relaxed);
     if input == 0 {
         return original(play, input, b);
     }
