@@ -1,0 +1,38 @@
+enabled = true
+name = "MikuPadConfig"
+description = "Controllers use the Switch version's per-button binding in play (the [pad] table below, reloaded when this file changes); the keyboard keeps the game's own Key Config."
+version = "0.1"
+date = "15.11.2026"
+author = "miku"
+include = ["."]
+dll = ["diva_padcfg.dll"]
+
+# One function per physical input; inputs left out keep the default shown here.
+# Inputs by position: face_right / face_down / face_up / face_left are B / A / Y / X on an Xbox
+# pad and Circle / Cross / Triangle / Square on a PlayStation pad; l / r / zl / zr are LB / RB /
+# LT / RT (L1 / R1 / L2 / R2).
+# Functions: triangle square cross circle, slide_l slide_r, slide_l_rstick slide_r_lstick,
+# triangle_square triangle_cross triangle_circle square_cross square_circle cross_circle,
+# triangle_square_cross triangle_square_circle triangle_cross_circle square_cross_circle, all,
+# none.
+[pad]
+l = "slide_l"
+r = "slide_r"
+zl = "slide_l"
+zr = "slide_r"
+lstick_up = "none"
+lstick_right = "slide_r_lstick"
+lstick_down = "none"
+lstick_left = "slide_l"
+rstick_up = "none"
+rstick_right = "slide_r"
+rstick_down = "none"
+rstick_left = "slide_l_rstick"
+dpad_up = "triangle"
+dpad_down = "cross"
+dpad_left = "square"
+dpad_right = "circle"
+face_right = "circle"
+face_down = "cross"
+face_up = "triangle"
+face_left = "square"

@@ -1,0 +1,13 @@
+[package]
+name = "diva-padcfg"
+description = "DivaModLoader mod for Mega Mix+ (MikuPadConfig): the Switch's per-button controller binding in play, the keyboard keeps the PC's Key Config"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+diva-formats.workspace = true
+toml.workspace = true
