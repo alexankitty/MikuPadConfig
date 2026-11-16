@@ -1,0 +1,150 @@
+// 1.0.6 old-style Key Config screen (FUN_0083c380 / FUN_00843040 / FUN_008432c0 / FUN_00843700 /
+// FUN_00843a00), engine calls behind `Engine`; docs/RE/keyconfig.md#old-style-screen-in-mikupadconfig.
+#pragma once
+#include <cstdint>
+
+#include "model.h"
+
+namespace sw {
+
+// Layer objects (the 1.0.6 object's handles +0x140 .. +0x1b8).
+enum Layer {
+    L_MENU,     // sub_menu_keyconfig
+    L_CTRL02,   // ctrl_02
+    L_CTRL,     // config_ctrl
+    L_CURSOR,   // config_ctrl_cursor
+    L_LIST,     // config_list
+    L_LISTCUR,  // config_list_cursor01 / 02
+    L_TXT,      // config_txt01 / 02
+    L_WARN,     // config_warning
+    L_SEL0,     // per position (+0x148)
+    L_NONE0 = L_SEL0 + 15,  // config_list_none (+0x188)
+    L_COUNT = L_NONE0 + 6,
+};
+
+// FUN_0083c3e0: cursor positions in order (+0xb0).
+struct PicEntry {
+    int key;
+    const char* sel;        // node +0x28
+    const char* eff;        // +0x40, in sub_menu_keyconfig (menu) / ctrl_02 (buttons)
+    const char* cursor_ph;  // +0x70, in config_ctrl
+    const char* func_ph;    // +0x88, in config_ctrl
+    int prio;
+    uint32_t align;
+    int left, right;  // +0xa8 / +0xac
+    int phys;         // +0xb0
+};
+constexpr int PICTURE_N = 15;
+extern const PicEntry PICTURE[PICTURE_N];
+constexpr int RETURN_POS = 2;  // +0xa8
+
+// FUN_0083e230: list order (+0xe0).
+struct ListEntry {
+    int key;
+    const char* cursor_layer;
+    const char* ph;
+    bool in_list;  // comp config_list, else config_ctrl
+    uint8_t func;
+    int up, down;
+};
+constexpr int LIST_N = 18;
+extern const ListEntry LIST[LIST_N];
+
+// FUN_0083ded0: display-only stick positions.
+struct StickEntry {
+    const char* ph;
+    uint32_t align;
+    uint8_t func;
+};
+extern const StickEntry STICKS[4];
+
+// FUN_0083f2f0: required single icons (keys 0x13 .. 0x18).
+struct Required {
+    const char* ph;
+    int icon;
+};
+extern const Required REQUIRED[6];
+
+// FUN_0083f740: icon sprites per melody icon style (FUN_001c6330 +0x28), "+" joiners by count.
+extern const uint32_t ICON_SPRITES[9][8];
+extern const uint32_t PLUS_SPRITES[3];
+constexpr float ICON_SPACING = 60.0f;  // DAT_00c0f06c
+
+// FUN_00845be0: icons of a function; -1 for none.
+int icons(uint8_t func, int out[4]);
+// FUN_00845f90: REQUIRED indices with no input on that single function.
+int missing(const uint8_t pad[model::PHYS], int out[6]);
+
+enum Sound { S_SELECT, S_CANCEL, S_ENTER, S_DIALOG_OPEN, S_DIALOG_CLOSE };
+
+struct Engine {
+    virtual ~Engine() = default;
+    virtual void create(int layer, const char* name, int prio, int mode) = 0;
+    virtual void replay(int layer, int mode) = 0;
+    virtual void show(int layer) = 0;
+    virtual void hide(int layer) = 0;
+    virtual void visible(int layer, bool on) = 0;
+    virtual void free(int layer) = 0;
+    virtual bool ended(int layer) = 0;
+    virtual bool placeholder(int comp, const char* name, float pos[3], float* opacity) = 0;
+    virtual void set_pos(int layer, const float pos[3]) = 0;
+    virtual void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3]) = 0;
+    virtual void sound(Sound s) = 0;
+    virtual bool tap(int id) = 0;
+    virtual bool repeat(int id) = 0;
+    virtual void callback(int id) = 0;
+    virtual int style() = 0;
+};
+
+// Input ids (MM+ PC FUN_14060b9b0's).
+enum Input { IN_UP = 3, IN_DOWN = 4, IN_LEFT = 5, IN_RIGHT = 6, IN_BACK = 9, IN_OK = 10 };
+
+class Screen {
+public:
+    explicit Screen(Engine& e) : e_(e) {}
+
+    // FUN_00845210 (init) / FUN_00845ac0 (resume) / FUN_00845b00(0) (exit).
+    void init(uint8_t* pad);
+    void resume();
+    void exit();
+    // FUN_008432a0 then FUN_00843040.
+    void input();
+    void tick();
+    // FUN_00843a00.
+    void draw();
+
+    // Complete pressed with nothing missing: the caller may refuse (PC bank check); true to go on.
+    bool (*complete_ok)(void*) = nullptr;
+    void* complete_ctx = nullptr;
+
+    int state() const { return state_; }
+    int cursor() const { return cursor_; }
+    int list_cursor() const { return list_cursor_; }
+    bool warning_open() const { return warn_ != 0; }
+    int missing_count() const { return missing_n_; }
+    bool active() const { return pad_ != nullptr; }
+
+private:
+    void picture(int mode);   // FUN_00844500
+    void warnings(bool on);   // FUN_00844af0
+    void help(int mode);      // FUN_00844d10
+    void list(int mode);      // FUN_00844e70
+    void picture_input();     // FUN_008432c0
+    void list_input();        // FUN_00843700
+    void open_list();
+    void warning_input();
+    void draw_icons(uint8_t func, const float pos[3], float opacity, uint32_t align, bool centred, bool joiner);
+
+    Engine& e_;
+    uint8_t* pad_ = nullptr;
+    int state_ = 0;
+    int pic_mode_ = 0;
+    int list_mode_ = 0;
+    int cursor_ = 0;
+    int list_cursor_ = 0;
+    int warn_ = 0;  // 1 open, 2 closing
+    int missing_[6] = {};
+    int missing_n_ = 0;
+};
+
+}  // namespace sw

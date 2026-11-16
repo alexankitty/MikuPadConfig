@@ -3,8 +3,11 @@
 A [DivaModLoader](https://github.com/blueskythlikesclouds/DivaModLoader) mod (DivaModLoader by
 Skyth) for Hatsune Miku: Project DIVA Mega Mix+ on PC. In the rhythm game, controllers use the
 Switch version's per-button binding: each physical input does one function (a note, a slide, or a
-multi-press). The keyboard keeps the game's own Key Config. Part of the
-[miku](../../README.md) project; source in `crates/diva-padcfg`.
+multi-press). The keyboard keeps the game's own Key Config. The Switch's controller binding screen
+is back in the game: Customization -> Game/Control Config -> Key Config, Controller tab. Part of
+the [miku](../../README.md) project; source in `native/MikuPadConfig` (C++, built with MinGW-w64;
+no hooking library). `THIRD_PARTY.txt` holds the notices of the MinGW-w64 runtime built into the
+DLL.
 
 ## Install
 
@@ -15,6 +18,29 @@ multi-press). The keyboard keeps the game's own Key Config. Part of the
 `tools/refcap/install-padcfg.sh` builds the DLL and copies it there (an existing `config.toml` in
 the game's mod folder is kept).
 
+## In the game
+
+Key Config's Controller tab shows the Switch screen with the PC game's leftover art: a controller
+picture with each button's function, a menu (Initialize, Complete, Return) and the function list.
+
+* Up / Down step through the positions, Left / Right jump across the picture. OK on a button
+  opens the list; pick a function with OK (Back leaves the list unchanged).
+* Complete saves the map and leaves Key Config. Every note (Triangle, Square, Cross, Circle) and
+  both slides need a button with that single function, otherwise a warning shows and nothing is
+  saved.
+* Initialize asks, then puts the Switch defaults on the screen (saved with Complete). Return (or
+  Back on the picture) asks, then leaves without saving.
+* LB / RB (L1 / R1, Q / E) switch to the Keyboard tab and back, as before. Leaving with Back on the
+  Keyboard tab saves the controller map too.
+* The picture is the Switch's Joy-Con grip: buttons go by position (its X is the top face button,
+  Y the left one, A the right one, B the bottom one; Xbox Y / X / B / A, PlayStation Triangle /
+  Square / Circle / Cross). The sticks are shown but only set in `config.toml`.
+* The game's own key help at the bottom (Revert to Default, Delete) stays; those keys do nothing
+  on this screen.
+
+The screen writes the `[pad]` lines of `config.toml` (other lines and comments stay) and the new
+map works at once, also in the next song.
+
 ## Settings
 
 The `[pad]` table in `config.toml` maps each input to a function. Inputs go by position: `face_right`,
@@ -22,12 +48,11 @@ The `[pad]` table in `config.toml` maps each input to a function. Inputs go by p
 Triangle / Square on a PlayStation pad. `l` / `r` / `zl` / `zr` are LB / RB / LT / RT (L1 / R1 /
 L2 / R2). The sticks have up / right / down / left each. Inputs left out keep the Switch defaults
 shown in the shipped file. The file is read again within a second of being saved, also during a
-song. `MikuPadConfig.log` next to the DLL lists the map in use and any entries it ignored.
+song. `MikuPadConfig.log` next to the DLL lists the map in use, any entries it ignored and what
+the screen did.
 
-The game's own Controller tab in Key Config has no effect in songs while the mod is on. Its
-settings stay in the save, so removing the mod brings them back. The mod writes nothing to the save.
-In-game editing is not there yet: the PC game ships the old binding screen's art but no code for
-it.
+The game's own controller settings stay in the save (the mod writes nothing to the save), so
+removing the mod brings them back.
 
 ## How it works
 
@@ -35,5 +60,8 @@ One hook on the play input function (`FUN_140274230`, the per-button slot mask).
 hidden from the game's own binding table during that call, and the configured slots of the held
 pad inputs are added back. Menus, the per-song key configs, and arcade controllers are untouched.
 The right stick's down direction is read from the axes on Steam Input controllers, because there the
-game's own bit for it reports the right stick's right instead. Details: `docs/RE/keyconfig.md`
-(MikuPadConfig) in the miku repository.
+game's own bit for it reports the right stick's right instead. The screen replaces Key Config's
+input and draw calls (two jump thunks) while the Controller tab shows, and uses the game's own
+dialogs for Initialize / Return. The mod checks the game's build first and hooks nothing on any
+other version (see the log). Details: `docs/RE/keyconfig.md` (MikuPadConfig) in the miku
+repository.

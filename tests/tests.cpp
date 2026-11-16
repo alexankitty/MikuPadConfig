@@ -1,0 +1,379 @@
+// Host tests for the platform-independent parts (model, config, the 1.0.6 screen logic);
+// docs/RE/keyconfig.md#mikupadconfig.
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "../src/model.h"
+#include "../src/screen.h"
+
+static int g_fail = 0;
+#define CHECK(c)                                                         \
+    do {                                                                 \
+        if (!(c)) {                                                      \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c);     \
+            g_fail++;                                                    \
+        }                                                                \
+    } while (0)
+
+using namespace model;
+
+static const uint8_t COMBOS[11] = {3, 5, 9, 6, 10, 12, 7, 11, 13, 14, 15};
+static uint8_t group_mask(int g) { return g <= 3 ? uint8_t(1 << g) : g >= 6 ? COMBOS[g - 6] : 0; }
+
+static void button_lists_follow_the_slot_groups() {
+    const int note[4] = {3, 2, 0, 1};
+    for (int b = 0; b < 4; b++) {
+        uint8_t bit = group_mask(note[b]);
+        for (int s = 0; s < SLOTS; s++) {
+            bool want = (group_mask(SLOT_GROUP[s]) & bit) != 0;
+            CHECK(((button_mask(b) >> s) & 1) == want);
+        }
+    }
+    CHECK(button_mask(4) == 0xf00);
+    CHECK(button_mask(7) == 0xf000);
+    CHECK(button_mask(8) == 0);
+}
+
+static void default_slots_are_distinct_per_group() {
+    uint8_t s[PHYS];
+    assign_slots(PAD_DEFAULT, s);
+    CHECK(s[0] == 8 && s[2] == 9 && s[7] == 10 && s[11] == 11);
+    CHECK(s[1] == 12 && s[3] == 13 && s[5] == 14 && s[9] == 15);
+    CHECK(s[12] == 0 && s[18] == 1);
+    CHECK(s[4] == NO_SLOT);
+    uint8_t all[PHYS];
+    std::memcpy(all, PAD_DEFAULT, PHYS);
+    all[0] = 18;
+    all[1] = 8;
+    all[2] = 8;
+    all[3] = 8;
+    assign_slots(all, s);
+    CHECK(s[0] == 36 && s[1] == 16 && s[2] == 17 && s[3] == 16);
+}
+
+static void held_maps_through_the_buttons() {
+    uint8_t pad[PHYS];
+    std::memset(pad, NONE, PHYS);
+    pad[17] = 3;
+    pad[16] = 10;
+    uint8_t slots[PHYS];
+    assign_slots(pad, slots);
+    uint64_t down[3] = {};
+    down[0] |= 1ull << 10;
+    uint32_t held = held_inputs(down, false);
+    CHECK(held == 1u << 17);
+    uint64_t m = slots_held(slots, held);
+    CHECK((m & button_mask(0)) == 1ull << 6);
+    CHECK((m & button_mask(2)) == 0);
+    down[0] |= 1ull << 9;
+    m = slots_held(slots, held_inputs(down, false));
+    CHECK((m & button_mask(2)) == 1ull << 20);
+    CHECK((m & button_mask(0)) == (1ull << 6 | 1ull << 20));
+}
+
+static void right_stick_down_ignores_id_157() {
+    uint64_t down[3] = {};
+    down[2] |= 1ull << (157 - 128);
+    CHECK(held_inputs(down, false) == 0);
+    CHECK(held_inputs(down, true) == 1u << RSTICK_DOWN);
+    down[2] = 1ull << (152 - 128);
+    CHECK(held_inputs(down, false) == 1u << 4);
+}
+
+static void pad_ids_skip_the_keyboard() {
+    CHECK(PAD_IDS[0] == 0x3fff8);
+    CHECK(PAD_IDS[1] == 0);
+    CHECK(PAD_IDS[2] == 0x3ffull << 24);
+    for (int p = 0; p < PHYS; p++) CHECK((PAD_IDS[PHYS_ID[p] / 64] >> (PHYS_ID[p] % 64)) & 1);
+}
+
+static std::string read(const char* path) {
+    std::ifstream f(path, std::ios::binary);
+    std::stringstream s;
+    s << f.rdbuf();
+    return s.str();
+}
+
+static void config_parses(const char* shipped_path) {
+    Settings c;
+    std::string err;
+    CHECK(parse_config("log_input = true\n[pad]\nface_down = \"circle\"\nzz = \"cross\"\n", c, err));
+    CHECK(c.pad[17] == 3);
+    CHECK(c.pad[16] == PAD_DEFAULT[16]);
+    CHECK(c.rejected.size() == 1);
+    CHECK(c.log_input);
+    CHECK(parse_config("", c, err));
+    CHECK(std::memcmp(c.pad, PAD_DEFAULT, PHYS) == 0);
+    CHECK(!parse_config("[pad", c, err));
+    CHECK(!parse_config("[pad]\nl = \"all\"\nl = \"none\"\n", c, err));
+    CHECK(parse_config("[pad]\nl = 'all' # literal\nr = 3\n", c, err));
+    CHECK(c.pad[0] == 18 && c.rejected.size() == 1 && c.rejected[0] == "pad.r = 3");
+    std::string shipped = read(shipped_path);
+    CHECK(!shipped.empty());
+    CHECK(parse_config(shipped, c, err));
+    CHECK(c.rejected.empty());
+    CHECK(std::memcmp(c.pad, PAD_DEFAULT, PHYS) == 0);
+    CHECK(!c.log_input);
+}
+
+static void rewrite_keeps_other_lines(const char* shipped_path) {
+    std::string shipped = read(shipped_path);
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    pad[19] = 4;   // face_left -> slide_l
+    pad[0] = 18;   // l -> all
+    std::string out = rewrite_pad(shipped, pad);
+    Settings c;
+    std::string err;
+    CHECK(parse_config(out, c, err));
+    CHECK(std::memcmp(c.pad, pad, PHYS) == 0);
+    // Only the two changed lines differ.
+    std::vector<std::string> a, b;
+    std::stringstream sa(shipped), sb(out);
+    for (std::string l; std::getline(sa, l);) a.push_back(l);
+    for (std::string l; std::getline(sb, l);) b.push_back(l);
+    CHECK(a.size() == b.size());
+    int diff = 0;
+    for (size_t i = 0; i < a.size() && i < b.size(); i++) diff += a[i] != b[i];
+    CHECK(diff == 2);
+    CHECK(out.find("face_left = \"slide_l\"") != std::string::npos);
+    // Same map back: byte for byte.
+    CHECK(rewrite_pad(shipped, PAD_DEFAULT) == shipped);
+    // Comments and log_input kept, missing inputs appended to [pad], other tables untouched.
+    std::string t = "log_input = true # note\n[pad]\nl = \"none\" # mine\n\n[other]\nx = 1\n";
+    std::string r = rewrite_pad(t, pad);
+    CHECK(r.find("log_input = true # note") == 0);
+    CHECK(r.find("l = \"all\" # mine") != std::string::npos);
+    CHECK(r.find("[other]\nx = 1\n") != std::string::npos);
+    CHECK(parse_config(r, c, err) && std::memcmp(c.pad, pad, PHYS) == 0 && c.log_input);
+    CHECK(r.find("face_left = \"slide_l\"") < r.find("[other]"));
+    // No [pad] yet.
+    r = rewrite_pad("log_input = false\n", pad);
+    CHECK(parse_config(r, c, err) && std::memcmp(c.pad, pad, PHYS) == 0);
+    // CRLF kept.
+    r = rewrite_pad("[pad]\r\nl = \"none\"\r\n", pad);
+    CHECK(r.find("l = \"all\"\r\n") == 0 + std::string("[pad]\r\n").size());
+}
+
+static void icons_and_required() {
+    int ic[4];
+    CHECK(sw::icons(0, ic) == 1 && ic[0] == 2);
+    CHECK(sw::icons(5, ic) == 1 && ic[0] == 7);
+    CHECK(sw::icons(6, ic) == -1 && sw::icons(7, ic) == -1 && sw::icons(19, ic) == -1);
+    CHECK(sw::icons(9, ic) == 2 && ic[0] == 2 && ic[1] == 1);
+    CHECK(sw::icons(17, ic) == 3 && ic[0] == 3 && ic[1] == 1 && ic[2] == 0);
+    CHECK(sw::icons(18, ic) == 4);
+    int m[6];
+    CHECK(sw::missing(PAD_DEFAULT, m) == 0);
+    uint8_t pad[PHYS];
+    std::memset(pad, NONE, PHYS);
+    CHECK(sw::missing(pad, m) == 6);
+    // Combos and the stick slide functions do not count.
+    pad[0] = 18;
+    pad[1] = 6;
+    pad[2] = 7;
+    CHECK(sw::missing(pad, m) == 6);
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    pad[15] = 2;  // dpad_right circle -> cross
+    pad[16] = 2;  // face_right circle -> cross
+    CHECK(sw::missing(pad, m) == 1 && m[0] == 3);
+    // Positions edit the 1.0.6 inputs by position; every button once.
+    std::set<int> phys;
+    for (const sw::PicEntry& p : sw::PICTURE)
+        if (p.key > 2) phys.insert(p.phys);
+    CHECK(phys.size() == 12 && !phys.count(4) && !phys.count(11));
+    // The list covers functions 0..5, 8..19 once each.
+    std::set<int> funcs;
+    for (const sw::ListEntry& l : sw::LIST) funcs.insert(l.func);
+    CHECK(funcs.size() == 18 && !funcs.count(6) && !funcs.count(7) && funcs.count(19));
+    for (int i = 0; i < sw::LIST_N; i++) {
+        CHECK(sw::LIST[sw::LIST[i].down].up == i);
+    }
+}
+
+struct Fake : sw::Engine {
+    std::set<int> taps, repeats;
+    std::vector<int> callbacks;
+    std::vector<sw::Sound> sounds;
+    std::map<int, std::string> created;
+    std::set<int> ended_layers;
+    int sprites = 0;
+    void create(int l, const char* n, int, int) override { created[l] = n; }
+    void replay(int, int) override {}
+    void show(int) override {}
+    void hide(int) override {}
+    void visible(int, bool) override {}
+    void free(int l) override { created.erase(l); }
+    bool ended(int l) override { return ended_layers.count(l) > 0; }
+    bool placeholder(int comp, const char*, float pos[3], float* op) override {
+        pos[0] = pos[1] = pos[2] = 0;
+        if (op) *op = 1;
+        return created.count(comp) > 0;
+    }
+    void set_pos(int, const float*) override {}
+    void sprite(uint32_t, uint32_t, uint32_t, const float*) override { sprites++; }
+    void sound(sw::Sound s) override { sounds.push_back(s); }
+    bool tap(int id) override { return taps.count(id) > 0; }
+    bool repeat(int id) override { return repeats.count(id) > 0; }
+    void callback(int id) override { callbacks.push_back(id); }
+    int style() override { return 0; }
+    void press(sw::Screen& s, int id, bool rep = true) {
+        (rep ? repeats : taps).insert(id);
+        s.input();
+        s.tick();
+        repeats.clear();
+        taps.clear();
+    }
+};
+
+static void screen_navigation() {
+    Fake e;
+    sw::Screen s(e);
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    s.init(pad);
+    CHECK(s.state() == 1 && s.cursor() == 0 && s.missing_count() == 0);
+    e.press(s, sw::IN_UP);
+    CHECK(s.cursor() == sw::PICTURE_N - 1);
+    e.press(s, sw::IN_DOWN);
+    CHECK(s.cursor() == 0);
+    e.press(s, sw::IN_RIGHT);
+    CHECK(s.cursor() == 5);  // Initialize -> D-pad up
+    e.press(s, sw::IN_RIGHT);
+    CHECK(s.cursor() == 11);  // D-pad up -> X
+    e.press(s, sw::IN_LEFT);
+    CHECK(s.cursor() == 5);
+    e.press(s, sw::IN_LEFT);
+    CHECK(s.cursor() == 1);  // -> Complete
+    // Back: cursor to Return, callback 2.
+    e.press(s, sw::IN_BACK, false);
+    CHECK(s.cursor() == sw::RETURN_POS && e.callbacks.size() == 1 && e.callbacks[0] == 2);
+    // Initialize: callback 0.
+    e.press(s, sw::IN_UP);
+    e.press(s, sw::IN_UP);
+    CHECK(s.cursor() == 0);
+    e.press(s, sw::IN_OK, false);
+    CHECK(e.callbacks.back() == 0);
+    s.resume();
+    // Y (left face, phys 19) -> slide L through the list.
+    while (s.cursor() != 12) e.press(s, sw::IN_DOWN);
+    e.press(s, sw::IN_OK, false);
+    CHECK(s.state() == 3 && s.list_cursor() == 0);
+    e.ended_layers.insert(sw::L_LIST);
+    s.tick();
+    CHECK(s.state() == 4);
+    e.ended_layers.clear();
+    e.press(s, sw::IN_LEFT);
+    CHECK(s.list_cursor() == sw::LIST_N - 1);
+    e.press(s, sw::IN_RIGHT);
+    e.press(s, sw::IN_RIGHT);
+    e.press(s, sw::IN_RIGHT);
+    e.press(s, sw::IN_RIGHT);
+    e.press(s, sw::IN_RIGHT);
+    CHECK(s.list_cursor() == 4 && sw::LIST[4].func == 4);
+    e.press(s, sw::IN_UP);
+    CHECK(s.list_cursor() == 16);
+    e.press(s, sw::IN_DOWN);
+    CHECK(s.list_cursor() == 4);
+    e.press(s, sw::IN_OK, false);
+    CHECK(pad[19] == 4 && s.state() == 5);
+    e.ended_layers.insert(sw::L_LISTCUR);
+    s.tick();
+    CHECK(s.state() == 6);
+    e.ended_layers.insert(sw::L_LIST);
+    s.tick();
+    CHECK(s.state() == 1);
+    e.ended_layers.clear();
+    // Square is now on D-pad left only; clear it: Complete opens the warning.
+    while (s.cursor() != 6) e.press(s, sw::IN_DOWN);
+    e.press(s, sw::IN_OK, false);
+    e.ended_layers.insert(sw::L_LIST);
+    s.tick();
+    e.ended_layers.clear();
+    for (int i = 0; i < 17; i++) e.press(s, sw::IN_RIGHT);
+    CHECK(s.list_cursor() == 17 && sw::LIST[17].func == NONE);
+    e.press(s, sw::IN_OK, false);
+    CHECK(pad[14] == NONE && s.missing_count() == 1);
+    e.ended_layers = {sw::L_LISTCUR, sw::L_LIST};
+    s.tick();
+    s.tick();
+    e.ended_layers.clear();
+    CHECK(s.state() == 1);
+    while (s.cursor() != 1) e.press(s, sw::IN_UP);
+    size_t cbs = e.callbacks.size();
+    e.press(s, sw::IN_OK, false);
+    CHECK(s.warning_open() && e.callbacks.size() == cbs && s.state() == 1);
+    e.press(s, sw::IN_DOWN);
+    CHECK(s.cursor() == 1);  // input held by the warning
+    e.press(s, sw::IN_OK, false);
+    e.ended_layers.insert(sw::L_WARN);
+    s.tick();
+    e.ended_layers.clear();
+    CHECK(!s.warning_open());
+    // Back in the list closes it without a change.
+    pad[14] = 1;
+    s.init(pad);
+    CHECK(s.missing_count() == 0);
+    while (s.cursor() != 3) e.press(s, sw::IN_DOWN);
+    e.press(s, sw::IN_OK, false);
+    e.ended_layers.insert(sw::L_LIST);
+    s.tick();
+    e.ended_layers.clear();
+    e.press(s, sw::IN_RIGHT);
+    e.press(s, sw::IN_BACK, false);
+    CHECK(s.state() == 6 && pad[2] == PAD_DEFAULT[2]);
+    e.ended_layers.insert(sw::L_LIST);
+    s.tick();
+    e.ended_layers.clear();
+    // Complete with nothing missing: callback 1 once the menu item's layer ends.
+    while (s.cursor() != 1) e.press(s, sw::IN_UP);
+    e.press(s, sw::IN_OK, false);
+    CHECK(s.state() == 2);
+    e.ended_layers.insert(sw::L_SEL0 + 1);
+    s.tick();
+    CHECK(e.callbacks.back() == 1);
+    // Draw: icons for the picture, the sticks and the list.
+    e.sprites = 0;
+    s.draw();
+    CHECK(e.sprites > 12);
+    s.exit();
+    CHECK(!s.active() && e.created.empty());
+}
+
+static void complete_can_be_refused() {
+    Fake e;
+    sw::Screen s(e);
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    s.init(pad);
+    s.complete_ok = [](void*) { return false; };
+    e.press(s, sw::IN_DOWN);
+    e.press(s, sw::IN_OK, false);
+    CHECK(s.state() == 1 && !s.warning_open());
+}
+
+int main(int argc, char** argv) {
+    const char* shipped = argc > 1 ? argv[1] : "../../mods/MikuPadConfig/config.toml";
+    button_lists_follow_the_slot_groups();
+    default_slots_are_distinct_per_group();
+    held_maps_through_the_buttons();
+    right_stick_down_ignores_id_157();
+    pad_ids_skip_the_keyboard();
+    config_parses(shipped);
+    rewrite_keeps_other_lines(shipped);
+    icons_and_required();
+    screen_navigation();
+    complete_can_be_refused();
+    if (g_fail) {
+        std::printf("%d check(s) failed\n", g_fail);
+        return 1;
+    }
+    std::printf("all tests passed\n");
+    return 0;
+}
