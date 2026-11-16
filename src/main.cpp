@@ -33,7 +33,6 @@ bool version_ok() {
     return true;
 }
 
-// From the game's thread once it runs, retried every second for a minute.
 void install(uint32_t frame) {
     if (g_done || frame < 30 || frame % 60 != 0) return;
     if (!g_version_ok) {

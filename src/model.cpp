@@ -122,7 +122,7 @@ int function_index(const std::string& name) {
     return -1;
 }
 
-// TOML subset: tables, bare / quoted keys, strings, literals, arrays, inline tables, comments.
+// docs/RE/keyconfig.md#mikupadconfig.
 namespace {
 
 struct Value {
@@ -151,7 +151,6 @@ struct Parser {
         if (err.empty()) err = m;
         return false;
     }
-    // Blank lines, comments and newlines (inside arrays).
     void skip_all() {
         for (;;) {
             ws();
@@ -163,46 +162,85 @@ struct Parser {
             return;
         }
     }
+    size_t closing(char q) const {
+        if (t.compare(i, 3, std::string(3, q)) != 0) return 0;
+        size_t n = 3;
+        while (n < 5 && peek(n) == q) n++;
+        return n;
+    }
+    bool hex_escape(size_t n, std::string& out) {
+        uint32_t cp = 0;
+        for (size_t k = 0; k < n; k++) {
+            char h = peek();
+            int d = h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : -1;
+            if (d < 0) return fail("bad unicode escape");
+            cp = cp << 4 | uint32_t(d);
+            i++;
+        }
+        if (cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) return fail("bad unicode escape");
+        if (cp < 0x80) out += char(cp);
+        else if (cp < 0x800) {
+            out += char(0xc0 | cp >> 6);
+            out += char(0x80 | (cp & 0x3f));
+        } else if (cp < 0x10000) {
+            out += char(0xe0 | cp >> 12);
+            out += char(0x80 | ((cp >> 6) & 0x3f));
+            out += char(0x80 | (cp & 0x3f));
+        } else {
+            out += char(0xf0 | cp >> 18);
+            out += char(0x80 | ((cp >> 12) & 0x3f));
+            out += char(0x80 | ((cp >> 6) & 0x3f));
+            out += char(0x80 | (cp & 0x3f));
+        }
+        return true;
+    }
     bool basic_string(std::string& out) {
         bool multi = t.compare(i, 3, "\"\"\"") == 0;
         i += multi ? 3 : 1;
+        if (multi && peek() == '\r' && peek(1) == '\n') i++;
         if (multi && peek() == '\n') i++;
         for (;;) {
             if (eof()) return fail("unterminated string");
             char c = t[i];
-            if (multi ? t.compare(i, 3, "\"\"\"") == 0 : c == '"') {
-                i += multi ? 3 : 1;
+            if (multi) {
+                if (size_t n = closing('"')) {
+                    out.append(n - 3, '"');
+                    i += n;
+                    return true;
+                }
+            } else if (c == '"') {
+                i++;
                 return true;
             }
             if (!multi && c == '\n') return fail("unterminated string");
             if (c == '\\') {
                 i++;
-                char e = peek();
-                i++;
+                if (eof()) return fail("unterminated string");
+                char e = t[i++];
                 switch (e) {
+                    case 'b': out += '\b'; break;
+                    case 'e': out += '\x1b'; break;
+                    case 'f': out += '\f'; break;
                     case 'n': out += '\n'; break;
                     case 't': out += '\t'; break;
                     case 'r': out += '\r'; break;
                     case '"': out += '"'; break;
                     case '\\': out += '\\'; break;
-                    case 'u':
-                    case 'U': {
-                        size_t n = e == 'u' ? 4 : 8;
-                        unsigned long cp = std::stoul(t.substr(i, n), nullptr, 16);
-                        i += n;
-                        if (cp < 0x80) out += char(cp);
-                        else if (cp < 0x800) {
-                            out += char(0xc0 | cp >> 6);
-                            out += char(0x80 | (cp & 0x3f));
-                        } else {
-                            out += char(0xe0 | cp >> 12);
-                            out += char(0x80 | ((cp >> 6) & 0x3f));
-                            out += char(0x80 | (cp & 0x3f));
-                        }
+                    case 'x':
+                        if (!hex_escape(2, out)) return false;
                         break;
-                    }
+                    case 'u':
+                        if (!hex_escape(4, out)) return false;
+                        break;
+                    case 'U':
+                        if (!hex_escape(8, out)) return false;
+                        break;
                     default:
-                        if (multi && (e == '\n' || e == '\r' || e == ' ')) {
+                        if (multi && (e == '\n' || e == '\r' || e == ' ' || e == '\t')) {
+                            i--;
+                            while (!eof() && (peek() == ' ' || peek() == '\t')) i++;
+                            if (peek() == '\r') i++;
+                            if (peek() != '\n') return fail("bad escape");
                             while (!eof() && (peek() == ' ' || peek() == '\n' || peek() == '\r' || peek() == '\t')) i++;
                             break;
                         }
@@ -217,11 +255,18 @@ struct Parser {
     bool literal_string(std::string& out) {
         bool multi = t.compare(i, 3, "'''") == 0;
         i += multi ? 3 : 1;
+        if (multi && peek() == '\r' && peek(1) == '\n') i++;
         if (multi && peek() == '\n') i++;
         for (;;) {
             if (eof()) return fail("unterminated string");
-            if (multi ? t.compare(i, 3, "'''") == 0 : peek() == '\'') {
-                i += multi ? 3 : 1;
+            if (multi) {
+                if (size_t n = closing('\'')) {
+                    out.append(n - 3, '\'');
+                    i += n;
+                    return true;
+                }
+            } else if (peek() == '\'') {
+                i++;
                 return true;
             }
             if (!multi && peek() == '\n') return fail("unterminated string");
@@ -255,7 +300,8 @@ struct Parser {
         } else if (c == '{') {
             i++;
             for (;;) {
-                ws();
+                skip_all();
+                if (eof()) return fail("unterminated inline table");
                 if (peek() == '}') {
                     i++;
                     break;
@@ -268,12 +314,17 @@ struct Parser {
                 ws();
                 Value e;
                 if (!value(e)) return false;
-                ws();
+                skip_all();
                 if (peek() == ',') i++;
                 else if (peek() != '}') return fail("expected , or }");
             }
         } else {
             while (!eof() && std::strchr(" \t\r\n#,]}", peek()) == nullptr) i++;
+            if (i - start == 10 && peek() == ' ' && std::isdigit(static_cast<unsigned char>(peek(1))) &&
+                t[start + 4] == '-' && t[start + 7] == '-') {
+                i++;
+                while (!eof() && std::strchr(" \t\r\n#,]}", peek()) == nullptr) i++;
+            }
             std::string tok = t.substr(start, i - start);
             if (tok.empty()) return fail("missing value");
             if (tok == "true" || tok == "false") {
@@ -282,7 +333,7 @@ struct Parser {
             } else {
                 bool ok = true;
                 for (char ch : tok)
-                    if (!(std::isalnum(static_cast<unsigned char>(ch)) || std::strchr("+-._:", ch))) ok = false;
+                    if (!(std::isalnum(static_cast<unsigned char>(ch)) || std::strchr("+-._: ", ch))) ok = false;
                 if (!ok) return fail("bad value");
             }
         }
@@ -327,6 +378,7 @@ bool parse_config(const std::string& text, Settings& out, std::string& err) {
     out.log_input = false;
     out.rejected.clear();
     Parser p(text);
+    if (text.compare(0, 3, "\xef\xbb\xbf") == 0) p.i = 3;
     std::string table;
     std::set<std::string> tables, keys;
     while (true) {
@@ -390,7 +442,10 @@ bool parse_config(const std::string& text, Settings& out, std::string& err) {
     return true;
 }
 
-std::string rewrite_pad(const std::string& text, const uint8_t pad[PHYS]) {
+std::string rewrite_pad(const std::string& with_bom, const uint8_t pad[PHYS]) {
+    const char* bom = "\xef\xbb\xbf";
+    bool has_bom = with_bom.compare(0, 3, bom) == 0;
+    const std::string text = has_bom ? with_bom.substr(3) : with_bom;
     std::string nl = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
     std::vector<std::string> lines;
     size_t s = 0;
@@ -459,7 +514,7 @@ std::string rewrite_pad(const std::string& text, const uint8_t pad[PHYS]) {
             if (!seen[p]) out.push_back(entry(p));
         for (int n = last + 1; n < int(lines.size()); n++) out.push_back(lines[n]);
     }
-    std::string r;
+    std::string r = has_bom ? bom : "";
     for (size_t n = 0; n < out.size(); n++) {
         r += out[n];
         if (n + 1 < out.size() || trailing_nl || header < 0) r += nl;

@@ -113,7 +113,7 @@ public:
     // FUN_00843a00.
     void draw();
 
-    // Complete pressed with nothing missing: the caller may refuse (PC bank check); true to go on.
+    // MM+ PC FUN_14060b9b0's bank check.
     bool (*complete_ok)(void*) = nullptr;
     void* complete_ctx = nullptr;
 
@@ -142,7 +142,7 @@ private:
     int list_mode_ = 0;
     int cursor_ = 0;
     int list_cursor_ = 0;
-    int warn_ = 0;  // 1 open, 2 closing
+    int warn_ = 0;
     int missing_[6] = {};
     int missing_n_ = 0;
 };

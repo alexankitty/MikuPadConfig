@@ -6,6 +6,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <string>
 
 namespace config {
@@ -106,7 +107,13 @@ void reload(bool force) {
     read_file(p, text);
     model::Settings s;
     std::string err;
-    if (!model::parse_config(text, s, err)) {
+    bool ok = false;
+    try {
+        ok = model::parse_config(text, s, err);
+    } catch (const std::exception& e) {
+        err = e.what();
+    }
+    if (!ok) {
         log("config.toml not read (%s); keeping the last map", err.c_str());
         return;
     }
@@ -124,6 +131,11 @@ void current(uint8_t out[model::PHYS]) {
     std::memcpy(out, g_pad_set ? g_pad : model::PAD_DEFAULT, model::PHYS);
 }
 
+bool loaded() {
+    Guard l(g_mu);
+    return g_pad_set;
+}
+
 struct Job {
     uint8_t pad[model::PHYS];
 };
@@ -134,7 +146,14 @@ static DWORD WINAPI writer(LPVOID arg) {
     Guard w(g_write_mu);
     std::string text;
     read_file(p, text);
-    std::string out = model::rewrite_pad(text, job->pad);
+    std::string out;
+    try {
+        out = model::rewrite_pad(text, job->pad);
+    } catch (const std::exception& e) {
+        log("config.toml NOT written (%s)", e.what());
+        delete job;
+        return 0;
+    }
     bool ok = false;
     if (FILE* f = _wfopen(tmp.c_str(), L"wb")) {
         ok = std::fwrite(out.data(), 1, out.size(), f) == out.size();

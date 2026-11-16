@@ -122,6 +122,32 @@ static void config_parses(const char* shipped_path) {
     CHECK(!c.log_input);
 }
 
+static void config_toml_edge_cases() {
+    Settings c;
+    std::string err;
+    for (const char* bad : {"[pad]\nl = \"\\uZZZZ\"\n", "[pad]\nl = \"x\\u\"\n", "[pad]\nl = \"x\\u12\"\n",
+                            "[pad]\nl = \"\\U00110000\"\n", "[pad]\nl = \"\\uD800\"\n", "[pad]\nl = \"\\q\"\n",
+                            "[pad]\nl = \"\\", "[pad]\nl = \"\\\n", "[pad]\nl = \"\"\"a\\ b\"\"\"\n"}) {
+        err.clear();
+        CHECK(!parse_config(bad, c, err) && !err.empty());
+    }
+    CHECK(parse_config("\xef\xbb\xbf[pad]\nl = \"all\"\n", c, err) && c.pad[0] == 18);
+    CHECK(parse_config("\xef\xbb\xbf# c\r\n[pad]\r\nl = \"all\"\r\n", c, err) && c.pad[0] == 18);
+    CHECK(parse_config("a = \"\\b\\f\\e\\x41\\u00e9\\U0001F600\"\n[pad]\nl = \"\\u0061ll\"\n", c, err) && c.pad[0] == 18);
+    CHECK(parse_config("d = 1979-05-27 07:32:00Z\nd2 = 1979-05-27T07:32:00\nd3 = 1979-05-27\nt = 07:32\n", c, err));
+    CHECK(parse_config("s = \"\"\"a\"\"\"\"\"\ns2 = '''b'''''\ns3 = \"\"\"x \\\n   y\"\"\"\n[pad]\nl = 'all'\n", c, err) &&
+          c.pad[0] == 18);
+    CHECK(parse_config("t = {\n  a = 1, # c\n  b = [1, 2],\n}\n[pad]\nl = \"all\"\n", c, err) && c.pad[0] == 18);
+    std::string with_bom = "\xef\xbb\xbf[pad]\nl = \"none\"\n";
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    pad[0] = 18;
+    std::string r = rewrite_pad(with_bom, pad);
+    CHECK(r.compare(0, 3, "\xef\xbb\xbf") == 0);
+    CHECK(r.find("[pad]") == 3 && r.find("[pad]", 4) == std::string::npos);
+    CHECK(parse_config(r, c, err) && std::memcmp(c.pad, pad, PHYS) == 0);
+}
+
 static void rewrite_keeps_other_lines(const char* shipped_path) {
     std::string shipped = read(shipped_path);
     uint8_t pad[PHYS];
@@ -366,6 +392,7 @@ int main(int argc, char** argv) {
     right_stick_down_ignores_id_157();
     pad_ids_skip_the_keyboard();
     config_parses(shipped);
+    config_toml_edge_cases();
     rewrite_keeps_other_lines(shipped);
     icons_and_required();
     screen_navigation();

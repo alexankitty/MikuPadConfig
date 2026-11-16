@@ -179,7 +179,7 @@ void end_session(const char* why) {
 void commit(const char* why) {
     uint8_t cur[model::PHYS];
     config::current(cur);
-    if (std::memcmp(cur, g_edit, model::PHYS) == 0) {
+    if (config::loaded() && std::memcmp(cur, g_edit, model::PHYS) == 0) {
         config::log("%s: map unchanged", why);
         return;
     }
@@ -197,7 +197,7 @@ bool bank_ok(uintptr_t bank) {
     return true;
 }
 
-// Complete also stores the PC banks (the Keyboard tab's edits); FUN_14060b9b0's error popup if not.
+// FUN_14060b9b0's bank check and error popup.
 bool complete_ok(void*) {
     if (bank_ok(pc::KC_PAD_BANK) && bank_ok(pc::KC_KEY_BANK)) return true;
     at<int32_t>(pc::KC_POPUP) = 1;

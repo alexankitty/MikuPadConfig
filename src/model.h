@@ -41,9 +41,7 @@ struct Settings {
     std::vector<std::string> rejected;
 };
 
-// The mod's config.toml ([pad] as the port's [bindings.pad]); false with `err` on a broken file.
 bool parse_config(const std::string& text, Settings& out, std::string& err);
-// `text` with the [pad] table's entries set to `pad` (other lines kept).
 std::string rewrite_pad(const std::string& text, const uint8_t pad[PHYS]);
 
 }  // namespace model
