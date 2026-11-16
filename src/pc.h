@@ -37,7 +37,7 @@ constexpr uintptr_t KC_STORE = 0x140610e70;      // banks -> save
 // Layer objects (0x1f8): FUN_14065f660 ctor, FUN_14065f820 create (obj, name, prio, mode, scene),
 // FUN_14065f8e0 show, FUN_14065f910 hide, FUN_14065f8d0 visible, FUN_140660330 replay (mode),
 // FUN_1406603c0 free, FUN_140660430 ended, FUN_14065fbc0 placeholder position,
-// FUN_14065fe60 placeholder colour, FUN_14065fcc0 position; handle +0x160.
+// FUN_14065fe60 placeholder colour, FUN_14065fcc0 position, FUN_14065ff80 scale; handle +0x160.
 constexpr uintptr_t LAYER_CTOR = 0x14065f660;
 constexpr uintptr_t LAYER_CREATE = 0x14065f820;
 constexpr uintptr_t LAYER_SHOW = 0x14065f8e0;
@@ -49,6 +49,7 @@ constexpr uintptr_t LAYER_ENDED = 0x140660430;
 constexpr uintptr_t LAYER_PLACEHOLDER = 0x14065fbc0;
 constexpr uintptr_t LAYER_COLOR = 0x14065fe60;
 constexpr uintptr_t LAYER_POSITION = 0x14065fcc0;
+constexpr uintptr_t LAYER_SCALE = 0x14065ff80;
 constexpr size_t LAYER_SIZE = 0x1f8;
 constexpr size_t LAYER_HANDLE = 0x160;
 // AET manager by handle: FUN_1402ca390 set visible, FUN_1402ca4f0 get visible.
@@ -57,7 +58,7 @@ constexpr uintptr_t AET_GET_VISIBLE = 0x1402ca4f0;
 constexpr int SCENE = 0x522;
 
 // Sprites: SprArgs 0x160 (FUN_1405b78d0 / FUN_1405b7930 init, FUN_1405b49c0 draw, FUN_1402bc7a0
-// releases +0x158), as FUN_14066f8f0.
+// releases +0x158; +0x34 position, +0x40 scale), as FUN_14066f8f0.
 constexpr uintptr_t SPR_INIT = 0x1405b78d0;
 constexpr uintptr_t SPR_RESET = 0x1405b7930;
 constexpr uintptr_t SPR_DRAW = 0x1405b49c0;

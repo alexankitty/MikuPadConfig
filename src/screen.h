@@ -70,6 +70,11 @@ extern const uint32_t ICON_SPRITES[9][8];
 extern const uint32_t PLUS_SPRITES[3];
 constexpr float ICON_SPACING = 60.0f;  // DAT_00c0f06c
 
+// MM+ PC placement of the 1.0.6 layout; docs/RE/keyconfig.md#old-style-screen-in-mikupadconfig.
+constexpr float LAYOUT_SCALE = 0.86f;
+constexpr float LAYOUT_POS[3] = {960.0f * (1.0f - LAYOUT_SCALE), 64.0f, 0.0f};
+constexpr float LAYOUT_TOP = 68.0f, LAYOUT_BOTTOM = 988.0f;
+
 // FUN_00845be0: icons of a function; -1 for none.
 int icons(uint8_t func, int out[4]);
 // FUN_00845f90: REQUIRED indices with no input on that single function.
@@ -94,6 +99,7 @@ struct Engine {
     virtual bool repeat(int id) = 0;
     virtual void callback(int id) = 0;
     virtual int style() = 0;
+    virtual float scale() { return 1.0f; }
 };
 
 // Input ids (MM+ PC FUN_14060b9b0's).

@@ -1,5 +1,6 @@
 // Host tests for the platform-independent parts (model, config, the 1.0.6 screen logic);
 // docs/RE/keyconfig.md#mikupadconfig.
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -305,6 +306,8 @@ struct Fake : sw::Engine {
     std::map<int, std::string> created;
     std::set<int> ended_layers;
     int sprites = 0;
+    float layout = 1.0f;
+    std::vector<float> sprite_x;
     void create(int l, const char* n, int, int) override { created[l] = n; }
     void replay(int, int) override {}
     void show(int) override {}
@@ -318,12 +321,16 @@ struct Fake : sw::Engine {
         return created.count(comp) > 0;
     }
     void set_pos(int, const float*) override {}
-    void sprite(uint32_t, uint32_t, uint32_t, const float*) override { sprites++; }
+    void sprite(uint32_t, uint32_t, uint32_t, const float* p) override {
+        sprites++;
+        sprite_x.push_back(p[0]);
+    }
     void sound(sw::Sound s) override { sounds.push_back(s); }
     bool tap(int id) override { return taps.count(id) > 0; }
     bool repeat(int id) override { return repeats.count(id) > 0; }
     void callback(int id) override { callbacks.push_back(id); }
     int style() override { return 0; }
+    float scale() override { return layout; }
     void press(sw::Screen& s, int id, bool rep = true) {
         (rep ? repeats : taps).insert(id);
         s.input();
@@ -447,6 +454,28 @@ static void screen_navigation() {
     CHECK(!s.active() && e.created.empty());
 }
 
+// docs/RE/keyconfig.md#old-style-screen-in-mikupadconfig.
+static void layout_clears_the_pc_heading_and_banner() {
+    const float top = sw::LAYOUT_POS[1] + sw::LAYOUT_SCALE * sw::LAYOUT_TOP;
+    const float bottom = sw::LAYOUT_POS[1] + sw::LAYOUT_SCALE * sw::LAYOUT_BOTTOM;
+    CHECK(top >= 120.0f && bottom <= 916.0f);
+    CHECK(std::fabs(sw::LAYOUT_POS[0] + sw::LAYOUT_SCALE * 960.0f - 960.0f) < 0.01f);
+    Fake e;
+    e.layout = 0.5f;
+    sw::Screen s(e);
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    s.init(pad);
+    while (s.cursor() != 3) e.press(s, sw::IN_DOWN);
+    e.press(s, sw::IN_OK, false);
+    e.sprite_x.clear();
+    s.draw();
+    bool pair = false;
+    for (size_t i = 0; i + 2 < e.sprite_x.size(); i++)
+        pair |= e.sprite_x[i] == -15.0f && e.sprite_x[i + 1] == 15.0f && e.sprite_x[i + 2] == 0.0f;
+    CHECK(pair);
+}
+
 static void complete_can_be_refused() {
     Fake e;
     sw::Screen s(e);
@@ -473,6 +502,7 @@ int main(int argc, char** argv) {
     icons_and_required();
     screen_navigation();
     complete_can_be_refused();
+    layout_clears_the_pc_heading_and_banner();
     if (g_fail) {
         std::printf("%d check(s) failed\n", g_fail);
         return 1;

@@ -31,7 +31,8 @@ picture with each button's function, a menu (Initialize, Complete, Return) and t
 * Initialize asks, then puts the Switch defaults on the screen (saved with Complete). Return (or
   Back on the picture) asks, then leaves without saving.
 * The Controller / Keyboard tabs stay at the top with their LB / RB (L1 / R1, Q / E) keys, and
-  the Switch screen sits a little lower to make room.
+  the Switch screen is drawn a little smaller (86 %) so it fits between them and the
+  "Key Config" title / key help at the bottom.
 * LB / RB (L1 / R1, Q / E) switch to the Keyboard tab and back, as before. Leaving with Back on the
   Keyboard tab saves the controller map too.
 * The picture is the Switch's Joy-Con grip: buttons go by position (its X is the top face button,

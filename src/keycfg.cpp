@@ -56,12 +56,17 @@ uint8_t g_pc_visible[64];
 
 void dialog_result(uintptr_t owner, int r);
 
-// The 1.0.6 layout moved below the PC tab heading (docs/RE/keyconfig.md#old-style-screen-in-mikupadconfig);
-// FUN_1402928c0 lays placeholders out without the layer position, so they move by hand unless the
-// probe sees them follow.
-constexpr float SHIFT_Y = 50.0f;
+// FUN_14065fcc0 / FUN_14065ff80, FUN_1402928c0; docs/RE/keyconfig.md#old-style-screen-in-mikupadconfig.
 const char* const PROBE = "p_config_ctrl01_rc";
 int g_layout_moves = -1;
+void to_screen(float p[3]) {
+    for (int k = 0; k < 2; k++) p[k] = sw::LAYOUT_POS[k] + sw::LAYOUT_SCALE * p[k];
+}
+void place(int l, const float pos[3]) {
+    const float scale[3] = {sw::LAYOUT_SCALE, sw::LAYOUT_SCALE, 1.0f};
+    fn<void (*)(void*, const float*)>(pc::LAYER_POSITION)(obj(l), pos);
+    fn<void (*)(void*, const float*)>(pc::LAYER_SCALE)(obj(l), scale);
+}
 bool shifted(int l) {
     return l == sw::L_MENU || l == sw::L_CTRL02 || l == sw::L_CTRL || l == sw::L_LIST || l == sw::L_TXT;
 }
@@ -157,12 +162,15 @@ struct PcEngine : sw::Engine {
         if (!shifted(l) || !handle(l)) return;
         float before[3], after[3];
         bool probe = l == sw::L_CTRL && g_layout_moves < 0 && layer_placeholder(obj(l), PROBE, before, nullptr);
-        const float shift[3] = {0, SHIFT_Y, 0};
-        fn<void (*)(void*, const float*)>(pc::LAYER_POSITION)(obj(l), shift);
+        place(l, sw::LAYOUT_POS);
         if (probe && layer_placeholder(obj(l), PROBE, after, nullptr)) {
-            g_layout_moves = after[1] - before[1] > SHIFT_Y / 2;
-            config::log("controller screen moved down %.0f px (placeholders %s the layer position)", SHIFT_Y,
-                        g_layout_moves ? "follow" : "ignore");
+            float moved[3] = {before[0], before[1], before[2]};
+            to_screen(moved);
+            g_layout_moves = std::fabs(after[1] - moved[1]) < std::fabs(after[1] - before[1]);
+            config::log("controller screen at (%.1f, %.1f) scale %.2f (placeholders %s the layer transform: "
+                        "%.1f -> %.1f)",
+                        sw::LAYOUT_POS[0], sw::LAYOUT_POS[1], sw::LAYOUT_SCALE, g_layout_moves ? "follow" : "ignore",
+                        before[1], after[1]);
         }
     }
     void replay(int l, int mode) override {
@@ -183,11 +191,11 @@ struct PcEngine : sw::Engine {
     bool ended(int l) override { return fn<uint8_t (*)(void*)>(pc::LAYER_ENDED)(obj(l)) & 1; }
     bool placeholder(int comp, const char* name, float pos[3], float* opacity) override {
         if (!handle(comp) || !layer_placeholder(obj(comp), name, pos, opacity)) return false;
-        if (shifted(comp) && !g_layout_moves) pos[1] += SHIFT_Y;
+        if (shifted(comp) && !g_layout_moves) to_screen(pos);
         return true;
     }
     void set_pos(int l, const float pos[3]) override {
-        if (handle(l)) fn<void (*)(void*, const float*)>(pc::LAYER_POSITION)(obj(l), pos);
+        if (handle(l)) place(l, pos);
     }
     void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3]) override {
         alignas(16) uint8_t a[0x160];
@@ -202,6 +210,8 @@ struct PcEngine : sw::Engine {
         std::memcpy(a + 0x20, &res, 4);
         std::memcpy(a + 0x24, &res, 4);
         std::memcpy(a + 0x34, pos, 12);
+        const float scale[2] = {sw::LAYOUT_SCALE, sw::LAYOUT_SCALE};
+        std::memcpy(a + 0x40, scale, 8);
         fn<void (*)(void*)>(pc::SPR_DRAW)(a);
         fn<void (*)(void*)>(pc::SPR_RELEASE)(a + 0x158);
     }
@@ -222,6 +232,7 @@ struct PcEngine : sw::Engine {
     bool repeat(int id) override { return repeat_id(id); }
     void callback(int id) override;
     int style() override { return at<int32_t>(pc::OPTIONS + 0x28); }
+    float scale() override { return sw::LAYOUT_SCALE; }
 };
 
 PcEngine g_engine;

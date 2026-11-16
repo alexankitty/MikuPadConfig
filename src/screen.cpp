@@ -367,9 +367,10 @@ void Screen::draw_icons(uint8_t func, const float pos[3], float opacity, uint32_
     int style = e_.style();
     if (style < 0 || style >= 9) style = 0;
     uint32_t color = uint32_t(int(opacity * 255.0f)) << 24 | 0xffffff;
-    float x = pos[0], step = n < 2 ? 0 : ICON_SPACING;
-    if (centred && n >= 2) x += float(n - 1) * ICON_SPACING * -0.5f;
-    else if (!centred && n >= 2 && align == 0x800000) x -= float(n - 1) * ICON_SPACING;
+    const float spacing = ICON_SPACING * e_.scale();
+    float x = pos[0], step = n < 2 ? 0 : spacing;
+    if (centred && n >= 2) x += float(n - 1) * spacing * -0.5f;
+    else if (!centred && n >= 2 && align == 0x800000) x -= float(n - 1) * spacing;
     for (int k = 0; k < n; k++) {
         float p[3] = {x + step * float(k), pos[1], pos[2]};
         e_.sprite(ICON_SPRITES[style][ic[k]], color, align, p);
