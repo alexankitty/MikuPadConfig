@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 
 #include "config.h"
@@ -55,10 +56,114 @@ uint8_t g_pc_visible[64];
 
 void dialog_result(uintptr_t owner, int r);
 
+// The 1.0.6 layout moved below the PC tab heading (docs/RE/keyconfig.md#old-style-screen-in-mikupadconfig);
+// FUN_1402928c0 lays placeholders out without the layer position, so they move by hand unless the
+// probe sees them follow.
+constexpr float SHIFT_Y = 50.0f;
+const char* const PROBE = "p_config_ctrl01_rc";
+int g_layout_moves = -1;
+bool shifted(int l) {
+    return l == sw::L_MENU || l == sw::L_CTRL02 || l == sw::L_CTRL || l == sw::L_LIST || l == sw::L_TXT;
+}
+
+// FUN_14065fbc0 / FUN_14065fe60.
+bool layer_placeholder(void* o, const char* name, float pos[3], float* opacity) {
+    float p[3] = {NAN, NAN, NAN};
+    fn<void (*)(void*, const char*, float*)>(pc::LAYER_PLACEHOLDER)(o, name, p);
+    if (std::isnan(p[0])) return false;
+    std::memcpy(pos, p, sizeof p);
+    if (opacity) {
+        float c[4] = {1, 1, 1, 1};
+        fn<void (*)(void*, const char*, float*)>(pc::LAYER_COLOR)(o, name, c);
+        *opacity = c[3];
+    }
+    return true;
+}
+
+// FUN_14060a840's argument as FUN_14060c730 builds it at 0x14060dec7..0x14060e0b1.
+struct GlyphArgs {
+    float pos[3];
+    float scale[3];
+    float opacity;
+    int32_t prio;
+    uint32_t key_caps[3];
+    uint32_t zero2c;
+    uint32_t zero30;
+    uint32_t family[4];  // xb, ps, sw, st
+    uint32_t pad44;
+    const int32_t* ids_begin;
+    const int32_t* ids_end;
+    const int32_t* ids_cap;
+    uint32_t key_color;
+    uint32_t zero64;
+    uint32_t zero68;
+    float minus_one;
+};
+static_assert(sizeof(GlyphArgs) == 0x70 && offsetof(GlyphArgs, family) == 0x34 &&
+                  offsetof(GlyphArgs, ids_begin) == 0x48 && offsetof(GlyphArgs, key_color) == 0x60,
+              "FUN_14060a840 argument layout");
+
+void cap(const float pos[3], float opacity, const int32_t* id, const uint32_t family[4]) {
+    GlyphArgs a{};
+    std::memcpy(a.pos, pos, sizeof a.pos);
+    a.scale[0] = a.scale[1] = a.scale[2] = 1.0f;
+    a.opacity = opacity;
+    a.prio = 9;
+    a.key_caps[0] = 0xe7de;
+    a.key_caps[1] = 0xe7df;
+    a.key_caps[2] = 0xe7e0;
+    std::memcpy(a.family, family, sizeof a.family);
+    a.ids_begin = id;
+    a.ids_end = a.ids_cap = id + 1;
+    a.key_color = 0xff747474;
+    a.minus_one = -1.0f;
+    float size[4] = {};
+    fn<float* (*)(float*, GlyphArgs*)>(pc::KEY_GLYPH)(size, &a);
+}
+
+// FUN_14060c730 0x14060de80..0x14060e30b: the tab keys (0xb left of tab 1, 0xc at the header's
+// key_help_pc_icon_01), mirrored about the two tabs.
+void draw_tab_keys() {
+    static const int32_t LEFT = 0xb, RIGHT = 0xc;
+    static const uint32_t LEFT_FAMILY[4] = {0xe7dc, 0xe7d6, 0xe7da, 0xe7d8};
+    static const uint32_t RIGHT_FAMILY[4] = {0xe7dd, 0xe7d7, 0xe7db, 0xe7d9};
+    void* head = reinterpret_cast<void*>(pc::KC_HEAD_LAYER);
+    if (!at<uint32_t>(pc::KC_HEAD_LAYER + pc::LAYER_HANDLE)) return;
+    float icon[3], t1[3], t2[3], op = 1;
+    if (!layer_placeholder(head, "key_help_pc_icon_01", icon, &op)) return;
+    if (layer_placeholder(head, "p_tab_01_sel_c", t1, nullptr) &&
+        layer_placeholder(head, "p_tab_02_sel_c", t2, nullptr)) {
+        float left[3] = {t1[0] + t2[0] - icon[0], t1[1] + t2[1] - icon[1], t1[2] + t2[2] - icon[2]};
+        cap(left, op, &LEFT, LEFT_FAMILY);
+    }
+    cap(icon, op, &RIGHT, RIGHT_FAMILY);
+}
+
+// FUN_14060ff10 with the Controller tab.
+void show_heading() {
+    for (int i = 0; i < 2; i++) {
+        uintptr_t tab = pc::KC_TAB_LAYERS + i * pc::LAYER_SIZE, sel = pc::KC_TAB_SEL_LAYERS + i * pc::LAYER_SIZE;
+        if (at<uint32_t>(tab + pc::LAYER_HANDLE))
+            fn<void (*)(void*, bool)>(pc::LAYER_VISIBLE)(reinterpret_cast<void*>(tab), i != 0);
+        if (at<uint32_t>(sel + pc::LAYER_HANDLE))
+            fn<void (*)(void*, bool)>(pc::LAYER_VISIBLE)(reinterpret_cast<void*>(sel), i == 0);
+    }
+}
+
 struct PcEngine : sw::Engine {
     void create(int l, const char* name, int prio, int mode) override {
         free(l);
         fn<void (*)(void*, const char*, int, int, int)>(pc::LAYER_CREATE)(obj(l), name, prio, mode, pc::SCENE);
+        if (!shifted(l) || !handle(l)) return;
+        float before[3], after[3];
+        bool probe = l == sw::L_CTRL && g_layout_moves < 0 && layer_placeholder(obj(l), PROBE, before, nullptr);
+        const float shift[3] = {0, SHIFT_Y, 0};
+        fn<void (*)(void*, const float*)>(pc::LAYER_POSITION)(obj(l), shift);
+        if (probe && layer_placeholder(obj(l), PROBE, after, nullptr)) {
+            g_layout_moves = after[1] - before[1] > SHIFT_Y / 2;
+            config::log("controller screen moved down %.0f px (placeholders %s the layer position)", SHIFT_Y,
+                        g_layout_moves ? "follow" : "ignore");
+        }
     }
     void replay(int l, int mode) override {
         if (handle(l)) fn<void (*)(void*, int)>(pc::LAYER_REPLAY)(obj(l), mode);
@@ -77,16 +182,8 @@ struct PcEngine : sw::Engine {
     }
     bool ended(int l) override { return fn<uint8_t (*)(void*)>(pc::LAYER_ENDED)(obj(l)) & 1; }
     bool placeholder(int comp, const char* name, float pos[3], float* opacity) override {
-        if (!handle(comp)) return false;
-        float p[3] = {NAN, NAN, NAN};
-        fn<void (*)(void*, const char*, float*)>(pc::LAYER_PLACEHOLDER)(obj(comp), name, p);
-        if (std::isnan(p[0])) return false;
-        std::memcpy(pos, p, sizeof p);
-        if (opacity) {
-            float c[4] = {1, 1, 1, 1};
-            fn<void (*)(void*, const char*, float*)>(pc::LAYER_COLOR)(obj(comp), name, c);
-            *opacity = c[3];
-        }
+        if (!handle(comp) || !layer_placeholder(obj(comp), name, pos, opacity)) return false;
+        if (shifted(comp) && !g_layout_moves) pos[1] += SHIFT_Y;
         return true;
     }
     void set_pos(int l, const float pos[3]) override {
@@ -277,6 +374,7 @@ void sync() {
     }
     if (!g_screen.active() && popup == 0) {
         hide_pc_layers();
+        show_heading();
         g_screen.complete_ok = &complete_ok;
         g_screen.init(g_edit);
     }
@@ -321,8 +419,10 @@ void draw_hook() {
     g_last_draw = g_frame;
     if (!g_enabled || !kc_up()) return original(reinterpret_cast<void*>(pc::KC_OWNER));
     sync();
-    if (g_screen.active()) g_screen.draw();
-    else original(reinterpret_cast<void*>(pc::KC_OWNER));
+    if (g_screen.active()) {
+        g_screen.draw();
+        draw_tab_keys();
+    } else original(reinterpret_cast<void*>(pc::KC_OWNER));
 }
 
 const uint8_t INPUT_THUNK[16] = {0xe9, 0x1b, 0x9a, 0xff, 0xff, 0xcc, 0xcc, 0xcc,
@@ -334,6 +434,8 @@ const uint8_t INPUT_PROLOGUE[9] = {0x4c, 0x8b, 0xdc, 0x53, 0x57, 0x48, 0x83, 0xe
 const uint8_t DRAW_PROLOGUE[15] = {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x08, 0x48,
                                    0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18};
 const uint8_t CALLBACK_PROLOGUE[13] = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9, 0x85, 0xd2, 0x74, 0x2a};
+const uint8_t GLYPH_PROLOGUE[19] = {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x48, 0x89, 0x70,
+                                    0x20, 0x55, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57};
 const uint8_t DIALOG_PROLOGUE[17] = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9,
                                      0x85, 0xd2, 0x0f, 0x84, 0xa3, 0x00, 0x00, 0x00};
 
@@ -354,6 +456,7 @@ bool install() {
         {pc::KC_DRAW, DRAW_PROLOGUE, sizeof DRAW_PROLOGUE, "FUN_14060c730"},
         {pc::OWNER_CALLBACK_FN, CALLBACK_PROLOGUE, sizeof CALLBACK_PROLOGUE, "FUN_140674810"},
         {pc::OWNER_DIALOG_FN, DIALOG_PROLOGUE, sizeof DIALOG_PROLOGUE, "FUN_1406746c0"},
+        {pc::KEY_GLYPH, GLYPH_PROLOGUE, sizeof GLYPH_PROLOGUE, "FUN_14060a840"},
     };
     for (const Check& c : checks)
         if (!hook::bytes_equal(c.at, c.bytes, c.n)) {

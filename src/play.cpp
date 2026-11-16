@@ -1,6 +1,7 @@
 // FUN_140274230 (play, input, b) replaced: the original with the pad ids masked out of the input
 // object's down set (+0x30), then the configured slots of the held pad inputs, FUN_14027c1e0 for
-// new slide slots; docs/RE/keyconfig.md#mikupadconfig.
+// new slide slots; a newly held input clears its slot in play +0x68 + 8b (FUN_140274520) as
+// 1.0.6 FUN_002b6d00's per-input bits; docs/RE/keyconfig.md#mikupadconfig.
 #include "play.h"
 
 #include <windows.h>
@@ -18,6 +19,7 @@ namespace play {
 
 std::atomic<uint64_t> CALLS{0};
 static std::atomic<uint64_t> LAST[8];
+static std::atomic<uint32_t> PREV_HELD[8];
 static uintptr_t g_trampoline = 0;
 
 static const uint8_t PROLOGUE[14] = {0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c, 0x24, 0x20, 0x56, 0x57, 0x41, 0x56};
@@ -79,6 +81,11 @@ static uint64_t hook_fn(uintptr_t play, uintptr_t input, uint32_t b) {
     uint32_t held = model::held_inputs(saved, rstick_down(saved));
     uint64_t pad = model::slots_held(slots, held) & model::button_mask(b);
     uint64_t fresh = pad & ~keys;
+    if (b < 8) {
+        uint32_t prev = PREV_HELD[b].exchange(held, std::memory_order_relaxed);
+        uint64_t retap = model::fresh_slots(slots, held, prev) & model::button_mask(b);
+        if (retap) *reinterpret_cast<volatile uint64_t*>(play + 0x68 + 8 * b) &= ~retap;
+    }
     if (config::LOG_INPUT.load(std::memory_order_relaxed) && b < 8 &&
         LAST[b].exchange(pad, std::memory_order_relaxed) != pad)
         config::log("b %u pad slots %#llx keys %#llx held %#x", b, (unsigned long long)pad,

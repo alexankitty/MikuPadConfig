@@ -31,6 +31,9 @@ uint64_t button_mask(uint32_t b);
 void assign_slots(const uint8_t pad[PHYS], uint8_t out[PHYS]);
 uint32_t held_inputs(const uint64_t down[3], bool rstick_down);
 uint64_t slots_held(const uint8_t slots[PHYS], uint32_t held);
+// 1.0.6 FUN_002b6d00 (a bit per input) / PC FUN_140274520 (~previous & current per slot):
+// the slots of inputs newly held since `prev_held`; docs/RE/keyconfig.md#mikupadconfig.
+uint64_t fresh_slots(const uint8_t slots[PHYS], uint32_t held, uint32_t prev_held);
 std::string describe(const uint8_t pad[PHYS]);
 int phys_index(const std::string& name);
 int function_index(const std::string& name);

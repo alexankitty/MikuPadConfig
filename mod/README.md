@@ -30,6 +30,8 @@ picture with each button's function, a menu (Initialize, Complete, Return) and t
   saved.
 * Initialize asks, then puts the Switch defaults on the screen (saved with Complete). Return (or
   Back on the picture) asks, then leaves without saving.
+* The Controller / Keyboard tabs stay at the top with their LB / RB (L1 / R1, Q / E) keys, and
+  the Switch screen sits a little lower to make room.
 * LB / RB (L1 / R1, Q / E) switch to the Keyboard tab and back, as before. Leaving with Back on the
   Keyboard tab saves the controller map too.
 * The picture is the Switch's Joy-Con grip: buttons go by position (its X is the top face button,
@@ -58,7 +60,8 @@ removing the mod brings them back.
 
 One hook on the play input function (`FUN_140274230`, the per-button slot mask). Pad inputs are
 hidden from the game's own binding table during that call, and the configured slots of the held
-pad inputs are added back. Menus, the per-song key configs, and arcade controllers are untouched.
+pad inputs are added back. Every button press counts as a new tap, also while another button
+on the same note is held (as on the Switch). Menus, the per-song key configs, and arcade controllers are untouched.
 The right stick's down direction is read from the axes on Steam Input controllers, because there the
 game's own bit for it reports the right stick's right instead. The screen replaces Key Config's
 input and draw calls (two jump thunks) while the Controller tab shows, and uses the game's own

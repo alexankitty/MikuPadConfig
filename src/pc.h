@@ -81,15 +81,21 @@ constexpr uintptr_t STR_SUB_BASE_BG_03 = 0x140cbdd80;
 // Options (FUN_1401d6520): +0x28 melody icon style.
 constexpr uintptr_t OPTIONS = 0x1412b634c;
 
-// FUN_14060fe30's layers (the PC Key Config's).
+// FUN_14060fe30's layers (the PC Key Config's) but the tab heading.
 struct LayerRange {
     uintptr_t first;
     int count;
 };
 constexpr LayerRange KC_LAYERS[] = {
     {0x14cc07d68, 1}, {0x14cc07000, 1}, {0x14cc04b08, 17}, {0x14cc02990, 17}, {0x14cc02780, 1},
-    {0x14cc02498, 1}, {0x14cc020a8, 2}, {0x14cc01cb8, 2},  {0x14cc01ac0, 1},
+    {0x14cc02498, 1},
 };
+// Tab heading (FUN_14060e400): ranking_sort_category_c, tab_01 / 02, tab_01_sel / 02_sel
+// (visibility FUN_14060ff10); caps FUN_14060c730 0x14060de80..0x14060e30b through FUN_14060a840.
+constexpr uintptr_t KC_HEAD_LAYER = 0x14cc01ac0;
+constexpr uintptr_t KC_TAB_LAYERS = 0x14cc01cb8;
+constexpr uintptr_t KC_TAB_SEL_LAYERS = 0x14cc020a8;
+constexpr uintptr_t KEY_GLYPH = 0x14060a840;
 
 template <typename T>
 inline T& at(uintptr_t a) {

@@ -99,6 +99,10 @@ uint64_t slots_held(const uint8_t slots[PHYS], uint32_t held) {
     return m;
 }
 
+uint64_t fresh_slots(const uint8_t slots[PHYS], uint32_t held, uint32_t prev_held) {
+    return slots_held(slots, held & ~prev_held);
+}
+
 std::string describe(const uint8_t pad[PHYS]) {
     std::string s;
     for (int p = 0; p < PHYS; p++) {

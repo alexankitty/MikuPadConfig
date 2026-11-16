@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <initializer_list>
 #include <map>
 #include <set>
 #include <sstream>
@@ -55,6 +56,80 @@ static void default_slots_are_distinct_per_group() {
     all[3] = 8;
     assign_slots(all, s);
     CHECK(s[0] == 36 && s[1] == 16 && s[2] == 17 && s[3] == 16);
+}
+
+// PC FUN_140274520's edge per slot for button b, with the hook's fresh_slots clearing.
+struct Edge {
+    const uint8_t* slots;
+    uint32_t b;
+    uint64_t prev = 0;
+    uint32_t prev_held = 0;
+    bool fix = true;
+    uint64_t held_mask = 0;
+    uint64_t step(uint32_t held) {
+        uint64_t cur = slots_held(slots, held) & button_mask(b);
+        if (fix) prev &= ~(fresh_slots(slots, held, prev_held) & button_mask(b));
+        uint64_t tap = cur & ~prev;
+        prev = cur;
+        prev_held = held;
+        held_mask = cur;
+        return tap;
+    }
+};
+
+static uint32_t in(std::initializer_list<int> ps) {
+    uint32_t m = 0;
+    for (int p : ps) m |= 1u << p;
+    return m;
+}
+
+static void each_input_press_is_a_tap() {
+    // L / R / ZL / ZR on cross / square / triangle / circle (user report 2026-11-15).
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    pad[0] = 2, pad[1] = 1, pad[2] = 0, pad[3] = 3;
+    uint8_t s[PHYS];
+    assign_slots(pad, s);
+    const int L = 0, ZR = 3, B = 17, A = 16, DDOWN = 13;
+    CHECK(s[L] == s[B]);  // a third input on a two-slot group shares a slot
+    Edge cross{s, 1};
+    CHECK(cross.step(in({B})) != 0);
+    CHECK(cross.step(in({B})) == 0);
+    CHECK(cross.step(in({B, L})) != 0);  // second press while the first is held
+    CHECK(cross.step(in({B, L})) == 0 && cross.held_mask != 0);
+    CHECK(cross.step(in({L})) == 0 && cross.held_mask != 0);  // release one: still held
+    CHECK(cross.step(in({L, B})) != 0);                        // re-press
+    CHECK(cross.step(0) == 0 && cross.held_mask == 0);
+    CHECK(cross.step(in({L, B, DDOWN})) != 0);  // all at once
+    CHECK(cross.step(in({L, DDOWN})) == 0);
+    CHECK(cross.step(in({L, DDOWN, B})) != 0);
+    Edge old{s, 1};
+    old.fix = false;
+    old.step(in({B}));
+    CHECK(old.step(in({B, L})) == 0);  // without the hook's clearing: no tap
+    Edge circle{s, 0};
+    circle.step(in({A}));
+    CHECK(circle.step(in({A, ZR})) != 0);
+
+    // A multi-press function: ZR on cross + circle reaches both buttons.
+    pad[3] = 13;
+    assign_slots(pad, s);
+    Edge c2{s, 1}, o2{s, 0};
+    c2.step(in({B}));
+    o2.step(in({B}));
+    CHECK(c2.step(in({B, ZR})) != 0);
+    CHECK(o2.step(in({B, ZR})) != 0);
+    CHECK(c2.step(in({ZR})) == 0 && c2.held_mask != 0);
+
+    // A fifth input on slide L shares slot 8 with L.
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    pad[14] = 4;
+    assign_slots(pad, s);
+    CHECK(s[14] == s[0]);
+    Edge slide{s, 4};
+    CHECK(slide.step(in({0})) != 0);
+    CHECK(slide.step(in({0, 14})) != 0);
+    CHECK(slide.step(in({14})) == 0 && slide.held_mask != 0);
 }
 
 static void held_maps_through_the_buttons() {
@@ -389,6 +464,7 @@ int main(int argc, char** argv) {
     button_lists_follow_the_slot_groups();
     default_slots_are_distinct_per_group();
     held_maps_through_the_buttons();
+    each_input_press_is_a_tap();
     right_stick_down_ignores_id_157();
     pad_ids_skip_the_keyboard();
     config_parses(shipped);
