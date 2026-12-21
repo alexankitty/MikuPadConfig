@@ -41,6 +41,66 @@ bool repeat_id(int id) {
     return in && (fn<uint8_t (*)(void*, int)>(pc::INPUT_REPEAT)(in, id) & 1);
 }
 
+bool g_mouse = false;
+bool g_click = false;
+float g_raw[2] = {};
+float g_point[2] = {};
+float g_caps[2][4] = {};
+bool g_cap_on[2] = {};
+
+void read_click() {
+    g_click = false;
+    void* in = input_obj();
+    if (!g_mouse || !in || !(fn<uint8_t (*)(void*, int)>(pc::MOUSE_TAP)(in, pc::MOUSE_LEFT) & 1)) return;
+    auto value = fn<int32_t (*)(void*, int)>(pc::INPUT_VALUE);
+    g_raw[0] = float(value(in, pc::MOUSE_X));
+    g_raw[1] = float(value(in, pc::MOUSE_Y));
+    int32_t res = *fn<int32_t* (*)()>(pc::RES_CURRENT)();
+    fn<void (*)(float*, int, const float*, int)>(pc::RES_CONVERT)(g_point, pc::LAYOUT_RES, g_raw, res);
+    g_click = true;
+}
+
+bool layer_rect(void* o, const char* name, float out[4]) {
+    struct Map {
+        uint8_t* head;
+        uint64_t size;
+    } m{};
+    m.head = fn<uint8_t* (*)(size_t)>(pc::MAP_NEW)(pc::LAYOUT_NODE);
+    if (!m.head) return false;
+    for (int k = 0; k < 3; k++) reinterpret_cast<uint8_t**>(m.head)[k] = m.head;
+    *reinterpret_cast<uint16_t*>(m.head + 0x18) = 0x101;
+    fn<void (*)(Map*, uint32_t)>(pc::LAYOUT_FILL)(&m, *reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(o) + pc::LAYER_HANDLE));
+    const uint8_t* r = fn<const uint8_t* (*)(Map*, const char*)>(pc::LAYOUT_FIND)(&m, name);
+    const bool found = r != nullptr;
+    if (found) {
+        float mat[16], pos[2], size[2];
+        std::memcpy(mat, r, sizeof mat);
+        std::memcpy(pos, r + pc::RECORD_POS, sizeof pos);
+        std::memcpy(size, r + pc::RECORD_SIZE, sizeof size);
+        float sx = std::hypot(mat[0], mat[1]), sy = std::hypot(mat[4], mat[5]);
+        if (!(sx > 0.0f)) sx = 1.0f;
+        if (!(sy > 0.0f)) sy = 1.0f;
+        out[0] = pos[0];
+        out[1] = pos[1];
+        out[2] = std::fabs(size[0]) * sx * 0.5f;
+        out[3] = std::fabs(size[1]) * sy * 0.5f;
+    }
+    uint8_t* node = reinterpret_cast<uint8_t**>(m.head)[1];
+    while (!node[0x19]) {
+        fn<void (*)(Map*, Map*, uint8_t*)>(pc::MAP_ERASE)(&m, &m, reinterpret_cast<uint8_t**>(node)[2]);
+        uint8_t* next = reinterpret_cast<uint8_t**>(node)[0];
+        fn<void (*)(void*)>(pc::STRING_FREE)(node + 0x20);
+        fn<void (*)(void*, size_t)>(pc::MAP_DELETE)(node, pc::LAYOUT_NODE);
+        node = next;
+    }
+    fn<void (*)(void*, size_t)>(pc::MAP_DELETE)(m.head, pc::LAYOUT_NODE);
+    return found;
+}
+
+bool point_in(const float r[4]) {
+    return std::fabs(g_point[0] - r[0]) <= r[2] && std::fabs(g_point[1] - r[1]) <= r[3];
+}
+
 uint8_t g_edit[model::PHYS];
 uint8_t g_backup[model::PHYS];
 bool g_session = false;
@@ -108,7 +168,7 @@ static_assert(sizeof(GlyphArgs) == 0x70 && offsetof(GlyphArgs, family) == 0x34 &
                   offsetof(GlyphArgs, ids_begin) == 0x48 && offsetof(GlyphArgs, key_color) == 0x60,
               "FUN_14060a840 argument layout");
 
-void cap(const float pos[3], float opacity, const int32_t* id, const uint32_t family[4]) {
+void cap(const float pos[3], float opacity, const int32_t* id, const uint32_t family[4], float rect[4]) {
     GlyphArgs a{};
     std::memcpy(a.pos, pos, sizeof a.pos);
     a.scale[0] = a.scale[1] = a.scale[2] = 1.0f;
@@ -124,6 +184,10 @@ void cap(const float pos[3], float opacity, const int32_t* id, const uint32_t fa
     a.minus_one = -1.0f;
     float size[4] = {};
     fn<float* (*)(float*, GlyphArgs*)>(pc::KEY_GLYPH)(size, &a);
+    rect[0] = pos[0];
+    rect[1] = pos[1];
+    rect[2] = std::fabs(size[0]) * 0.5f;
+    rect[3] = std::fabs(size[1]) * 0.5f;
 }
 
 // FUN_14060c730 0x14060de80..0x14060e30b: the tab keys (0xb left of tab 1, 0xc at the header's
@@ -133,15 +197,27 @@ void draw_tab_keys() {
     static const uint32_t LEFT_FAMILY[4] = {0xe7dc, 0xe7d6, 0xe7da, 0xe7d8};
     static const uint32_t RIGHT_FAMILY[4] = {0xe7dd, 0xe7d7, 0xe7db, 0xe7d9};
     void* head = reinterpret_cast<void*>(pc::KC_HEAD_LAYER);
+    g_cap_on[0] = g_cap_on[1] = false;
     if (!at<uint32_t>(pc::KC_HEAD_LAYER + pc::LAYER_HANDLE)) return;
     float icon[3], t1[3], t2[3], op = 1;
     if (!layer_placeholder(head, "key_help_pc_icon_01", icon, &op)) return;
     if (layer_placeholder(head, "p_tab_01_sel_c", t1, nullptr) &&
         layer_placeholder(head, "p_tab_02_sel_c", t2, nullptr)) {
         float left[3] = {t1[0] + t2[0] - icon[0], t1[1] + t2[1] - icon[1], t1[2] + t2[2] - icon[2]};
-        cap(left, op, &LEFT, LEFT_FAMILY);
+        cap(left, op, &LEFT, LEFT_FAMILY, g_caps[0]);
+        g_cap_on[0] = true;
     }
-    cap(icon, op, &RIGHT, RIGHT_FAMILY);
+    cap(icon, op, &RIGHT, RIGHT_FAMILY, g_caps[1]);
+    g_cap_on[1] = true;
+}
+
+bool keyboard_click() {
+    if (!g_click) return false;
+    for (int k = 0; k < 2; k++)
+        if (g_cap_on[k] && point_in(g_caps[k])) return true;
+    const uintptr_t tab = pc::KC_TAB_LAYERS + pc::LAYER_SIZE;
+    return at<uint32_t>(tab + pc::LAYER_HANDLE) &&
+           (fn<uint8_t (*)(void*, const float*)>(pc::LAYER_HIT)(reinterpret_cast<void*>(tab), g_raw) & 1);
 }
 
 // FUN_14060ff10 with the Controller tab.
@@ -233,6 +309,17 @@ struct PcEngine : sw::Engine {
     void callback(int id) override;
     int style() override { return at<int32_t>(pc::OPTIONS + 0x28); }
     float scale() override { return sw::LAYOUT_SCALE; }
+    bool click() override { return g_click; }
+    bool inside(int comp, const char* name) override {
+        float r[4];
+        if (!g_click || !handle(comp) || !layer_rect(obj(comp), name, r)) return false;
+        if (shifted(comp) && !g_layout_moves) {
+            to_screen(r);
+            r[2] *= sw::LAYOUT_SCALE;
+            r[3] *= sw::LAYOUT_SCALE;
+        }
+        return point_in(r);
+    }
 };
 
 PcEngine g_engine;
@@ -403,11 +490,20 @@ void input_hook() {
         if (g_screen.active()) g_screen.resume();
     }
     if (g_screen.active()) {
+        read_click();
+        const bool idle = g_screen.state() == 1 && !g_screen.warning_open();
         if (at<int32_t>(pc::KC_POPUP) != 0) {
             original();
-        } else if (g_screen.state() == 1 && !g_screen.warning_open() && (tap_id(0xb) || tap_id(0xc))) {
+        } else if (idle && (tap_id(0xb) || tap_id(0xc))) {
             close_screen(true);
             original();
+            return;
+        } else if (idle && keyboard_click()) {
+            close_screen(true);
+            at<int32_t>(pc::KC_TAB) = 1;
+            fn<void (*)()>(pc::KC_TABS_SHOW)();
+            fn<void (*)()>(pc::SE_TAB)();
+            config::log("keyboard tab by mouse");
             return;
         } else {
             g_screen.input();
@@ -449,6 +545,9 @@ const uint8_t GLYPH_PROLOGUE[19] = {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x
                                     0x20, 0x55, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57};
 const uint8_t DIALOG_PROLOGUE[17] = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9,
                                      0x85, 0xd2, 0x0f, 0x84, 0xa3, 0x00, 0x00, 0x00};
+const uint8_t MOUSE_TAP_THUNK[5] = {0xe9, 0xbb, 0x50, 0xd5, 0xfd};
+const uint8_t INPUT_VALUE_PROLOGUE[8] = {0x83, 0xfa, 0x18, 0x73, 0x0b, 0x48, 0x63, 0xc2};
+const uint8_t LAYER_HIT_PROLOGUE[10] = {0x48, 0x89, 0x5c, 0x24, 0x18, 0x57, 0x48, 0x83, 0xec, 0x60};
 
 }  // namespace
 
@@ -481,6 +580,10 @@ bool install() {
         return false;
     }
     g_enabled = true;
+    g_mouse = hook::bytes_equal(pc::MOUSE_TAP, MOUSE_TAP_THUNK, sizeof MOUSE_TAP_THUNK) &&
+              hook::bytes_equal(pc::INPUT_VALUE, INPUT_VALUE_PROLOGUE, sizeof INPUT_VALUE_PROLOGUE) &&
+              hook::bytes_equal(pc::LAYER_HIT, LAYER_HIT_PROLOGUE, sizeof LAYER_HIT_PROLOGUE);
+    if (!g_mouse) config::log("controller screen mouse off: mouse input code differs (other exe version?)");
     return true;
 }
 

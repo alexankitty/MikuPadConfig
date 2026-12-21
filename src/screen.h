@@ -100,6 +100,8 @@ struct Engine {
     virtual void callback(int id) = 0;
     virtual int style() = 0;
     virtual float scale() { return 1.0f; }
+    virtual bool click() { return false; }
+    virtual bool inside(int, const char*) { return false; }
 };
 
 // Input ids (MM+ PC FUN_14060b9b0's).
@@ -139,6 +141,8 @@ private:
     void list_input();        // FUN_00843700
     void open_list();
     void warning_input();
+    int picture_hit();
+    int list_hit();
     void draw_icons(uint8_t func, const float pos[3], float opacity, uint32_t align, bool centred, bool joiner);
 
     Engine& e_;

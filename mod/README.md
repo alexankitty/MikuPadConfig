@@ -25,6 +25,10 @@ picture with each button's function, a menu (Initialize, Complete, Return) and t
 
 * Up / Down step through the positions, Left / Right jump across the picture. OK on a button
   opens the list; pick a function with OK (Back leaves the list unchanged).
+* The mouse works as on the Keyboard tab: a click on another item (a button on the picture,
+  Initialize, Complete, Return, or a function in the open list) moves the cursor there, and a click
+  on the item under the cursor picks it as OK does. A click closes the "not configured" warning.
+  A click on the Keyboard tab heading or on the tab keys beside it opens the Keyboard tab.
 * Complete saves the map and leaves Key Config. Every note (Triangle, Square, Cross, Circle) and
   both slides need a button with that single function, otherwise a warning shows and nothing is
   saved.

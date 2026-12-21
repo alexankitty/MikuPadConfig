@@ -68,6 +68,27 @@ constexpr uintptr_t SPR_RELEASE = 0x1402bc7a0;
 constexpr uintptr_t INPUT_GET = 0x1402ac970;
 constexpr uintptr_t INPUT_TAP = 0x1402ab260;
 constexpr uintptr_t INPUT_REPEAT = 0x1402ab270;
+constexpr uintptr_t MOUSE_TAP = 0x1402aaf80;
+constexpr uintptr_t INPUT_VALUE = 0x1402ab2a0;
+constexpr int MOUSE_LEFT = 0x91;
+constexpr int MOUSE_X = 8;
+constexpr int MOUSE_Y = 9;
+constexpr uintptr_t RES_CURRENT = 0x1402c8380;
+constexpr uintptr_t RES_CONVERT = 0x1402c8630;
+constexpr int LAYOUT_RES = 0xe;
+constexpr uintptr_t LAYER_HIT = 0x140660490;
+constexpr uintptr_t KC_TABS_SHOW = 0x14060ff10;
+constexpr uintptr_t SE_TAB = 0x1401b3a10;
+
+constexpr uintptr_t MAP_NEW = 0x1409777d0;
+constexpr uintptr_t MAP_DELETE = 0x140167020;
+constexpr uintptr_t MAP_ERASE = 0x1401ac240;
+constexpr uintptr_t STRING_FREE = 0x14014bcd0;
+constexpr uintptr_t LAYOUT_FILL = 0x1402ca670;
+constexpr uintptr_t LAYOUT_FIND = 0x1402ca780;
+constexpr size_t LAYOUT_NODE = 0xb0;
+constexpr size_t RECORD_POS = 0x40;
+constexpr size_t RECORD_SIZE = 0x58;
 
 // Sounds: FUN_1401a7f60 select, FUN_1401a7f20 cancel, FUN_1401a7f00 enter, FUN_1405aa550 named.
 constexpr uintptr_t SE_SELECT = 0x1401a7f60;

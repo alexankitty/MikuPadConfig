@@ -235,8 +235,26 @@ void Screen::input() {
     else if (state_ == 1) picture_input();
 }
 
+int Screen::picture_hit() {
+    if (!e_.click()) return -1;
+    int hit = -1;
+    for (int i = 0; i < PICTURE_N; i++) {
+        const PicEntry& p = PICTURE[i];
+        if (special(p.key) ? e_.inside(L_MENU, p.eff) : e_.inside(L_CTRL, p.cursor_ph)) hit = i;
+    }
+    return hit;
+}
+
+int Screen::list_hit() {
+    if (!e_.click()) return -1;
+    int hit = -1;
+    for (int j = 0; j < LIST_N; j++)
+        if (e_.inside(LIST[j].in_list ? L_LIST : L_CTRL, LIST[j].ph)) hit = j;
+    return hit;
+}
+
 void Screen::warning_input() {
-    if (warn_ == 1 && (e_.tap(IN_OK) || e_.tap(IN_BACK))) {
+    if (warn_ == 1 && (e_.tap(IN_OK) || e_.tap(IN_BACK) || e_.click())) {
         warn_ = 2;
         e_.replay(L_WARN, 4);
         e_.sound(S_DIALOG_CLOSE);
@@ -249,7 +267,14 @@ void Screen::picture_input() {
         return;
     }
     const int n = PICTURE_N;
-    if (e_.tap(IN_OK)) {
+    const int hit = picture_hit();
+    if (hit >= 0 && hit != cursor_) {
+        cursor_ = hit;
+        picture(2);
+        e_.sound(S_SELECT);
+        return;
+    }
+    if (e_.tap(IN_OK) || hit >= 0) {
         int key = PICTURE[cursor_].key;
         e_.sound(S_ENTER);
         if (key == 1) {
@@ -296,7 +321,14 @@ void Screen::picture_input() {
 
 void Screen::list_input() {
     const int n = LIST_N;
-    if (e_.tap(IN_OK)) {
+    const int hit = list_hit();
+    if (hit >= 0 && hit != list_cursor_) {
+        list_cursor_ = hit;
+        e_.sound(S_SELECT);
+        list(2);
+        return;
+    }
+    if (e_.tap(IN_OK) || hit >= 0) {
         const PicEntry& p = PICTURE[cursor_];
         e_.sound(S_ENTER);
         if (p.phys < model::PHYS) pad_[p.phys] = LIST[list_cursor_].func;

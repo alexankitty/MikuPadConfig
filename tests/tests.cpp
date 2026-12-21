@@ -331,12 +331,27 @@ struct Fake : sw::Engine {
     void callback(int id) override { callbacks.push_back(id); }
     int style() override { return 0; }
     float scale() override { return layout; }
+    bool clicking = false;
+    int target_comp = -1;
+    std::string target;
+    bool click() override { return clicking; }
+    bool inside(int comp, const char* name) override { return clicking && comp == target_comp && target == name; }
     void press(sw::Screen& s, int id, bool rep = true) {
         (rep ? repeats : taps).insert(id);
         s.input();
         s.tick();
         repeats.clear();
         taps.clear();
+    }
+    void click_at(sw::Screen& s, int comp, const char* name) {
+        clicking = true;
+        target_comp = comp;
+        target = name;
+        s.input();
+        s.tick();
+        clicking = false;
+        target_comp = -1;
+        target.clear();
     }
 };
 
@@ -476,6 +491,63 @@ static void layout_clears_the_pc_heading_and_banner() {
     CHECK(pair);
 }
 
+static void screen_mouse() {
+    Fake e;
+    sw::Screen s(e);
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    s.init(pad);
+    e.click_at(s, sw::L_CTRL, "p_config_ctrl_cursor03_c");
+    CHECK(s.cursor() == 5 && s.state() == 1 && !e.sounds.empty() && e.sounds.back() == sw::S_SELECT);
+    e.click_at(s, sw::L_CTRL, "p_config_ctrl_cursor03_c");
+    CHECK(s.state() == 3 && s.list_cursor() == 0 && e.sounds.back() == sw::S_ENTER);
+    e.ended_layers.insert(sw::L_LIST);
+    s.tick();
+    e.ended_layers.clear();
+    CHECK(s.state() == 4);
+    e.click_at(s, sw::L_CTRL, "p_config_ctrl_cursor03_c");
+    CHECK(s.state() == 4 && s.list_cursor() == 0);
+    e.click_at(s, sw::L_LIST, "p_config_list05_c");
+    CHECK(s.state() == 4 && s.list_cursor() == 0);
+    e.click_at(s, sw::L_CTRL, "p_config_list05_c");
+    CHECK(s.state() == 4 && s.list_cursor() == 4 && e.sounds.back() == sw::S_SELECT);
+    e.click_at(s, sw::L_LIST, "p_config_list10_c");
+    CHECK(s.list_cursor() == 7);
+    e.click_at(s, sw::L_CTRL, "p_config_list05_c");
+    CHECK(s.list_cursor() == 4);
+    e.click_at(s, sw::L_CTRL, "p_config_list05_c");
+    CHECK(s.state() == 5 && pad[sw::PICTURE[5].phys] == sw::LIST[4].func);
+    e.ended_layers = {sw::L_LISTCUR, sw::L_LIST};
+    s.tick();
+    s.tick();
+    e.ended_layers.clear();
+    CHECK(s.state() == 1);
+    e.click_at(s, sw::L_CTRL, "p_sub_menu_keyconfig_01_c");
+    CHECK(s.cursor() == 5);
+    size_t cbs = e.callbacks.size();
+    e.click_at(s, sw::L_MENU, "p_sub_menu_keyconfig_01_c");
+    CHECK(s.cursor() == 0 && e.callbacks.size() == cbs);
+    e.click_at(s, sw::L_MENU, "p_sub_menu_keyconfig_01_c");
+    CHECK(e.callbacks.size() == cbs + 1 && e.callbacks.back() == 0);
+    s.resume();
+    pad[14] = NONE;
+    pad[19] = NONE;
+    s.init(pad);
+    CHECK(s.missing_count() == 1);
+    e.click_at(s, sw::L_MENU, "p_sub_menu_keyconfig_02_c");
+    CHECK(s.cursor() == 1 && !s.warning_open());
+    e.click_at(s, sw::L_MENU, "p_sub_menu_keyconfig_02_c");
+    CHECK(s.warning_open() && s.state() == 1);
+    e.click_at(s, sw::L_CTRL, "p_config_ctrl_cursor03_c");
+    CHECK(s.cursor() == 1 && e.sounds.back() == sw::S_DIALOG_CLOSE);
+    e.ended_layers.insert(sw::L_WARN);
+    s.tick();
+    e.ended_layers.clear();
+    CHECK(!s.warning_open());
+    e.click_at(s, sw::L_CTRL, "nothing_here");
+    CHECK(s.cursor() == 1 && s.state() == 1 && !s.warning_open());
+}
+
 static void complete_can_be_refused() {
     Fake e;
     sw::Screen s(e);
@@ -501,6 +573,7 @@ int main(int argc, char** argv) {
     rewrite_keeps_other_lines(shipped);
     icons_and_required();
     screen_navigation();
+    screen_mouse();
     complete_can_be_refused();
     layout_clears_the_pc_heading_and_banner();
     if (g_fail) {
