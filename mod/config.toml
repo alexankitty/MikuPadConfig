@@ -1,8 +1,8 @@
 enabled = true
 name = "MikuPadConfig"
 description = "Reimplements the missing controller binding interface from MM/FT."
-version = "1.0"
-date = "23.11.2026"
+version = "1.1"
+date = "23.12.2026"
 author = "miku"
 include = ["."]
 dll = ["diva_padcfg.dll"]
