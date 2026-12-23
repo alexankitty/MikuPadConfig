@@ -1,4 +1,5 @@
 build/
 dist/
+/mod/diva_padcfg.dll
 /mod/rom/
 __pycache__/
