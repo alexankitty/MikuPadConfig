@@ -55,7 +55,8 @@ picture with each button's function, a menu (Initialize, Complete, Return) and t
   Back on the picture) asks, then leaves without saving.
 * The Controller / Keyboard tabs stay at the top with their LB / RB (L1 / R1, Q / E) keys, and
   the Switch screen is drawn a little smaller (86 %) so it fits between them and the
-  "Key Config" title / key help at the bottom.
+  "Key Config" title / key help at the bottom. It sits centered there, and moves up while the
+  function list is open to make room for it.
 * LB / RB (L1 / R1, Q / E) switch to the Keyboard tab and back, as before. Leaving with Back on the
   Keyboard tab saves the controller map too.
 * The picture is the Switch's Joy-Con grip, or a PS4 controller (above): buttons go by position (its X is the top face button,

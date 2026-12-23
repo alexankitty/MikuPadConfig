@@ -119,11 +119,18 @@ int missing(const uint8_t pad[model::PHYS], int out[6]) {
     return n;
 }
 
+float layout_drop(bool ps4, int slide) {
+    const float t = 1.0f - float(slide) / float(SLIDE_FRAMES);
+    return LAYOUT_DROP[ps4] * t * t * (3.0f - 2.0f * t);
+}
+
 static bool special(int key) { return key >= 0 && key <= 2; }
 
 void Screen::init(uint8_t* pad, bool ps4) {
     pad_ = pad;
     ps4_ = ps4;
+    slide_ = 0;
+    e_.drop(layout_drop(ps4_, slide_));
     e_.create(L_MENU, "sub_menu_keyconfig", 2, 0);
     e_.create(L_CTRL02, "ctrl_02", 6, ps4_ ? 2 : 0);
     e_.create(L_CTRL, "config_ctrl", 7, ps4_ ? 2 : 0);
@@ -231,6 +238,14 @@ void Screen::follow() {
     if (!special(PICTURE[cursor_].key) && e_.placeholder(L_CTRL, cursor_ph(cursor_), pos, nullptr)) e_.set_pos(L_CURSOR, pos);
     for (int k = 0; k < missing_n_; k++)
         if (e_.placeholder(L_CTRL, REQUIRED[missing_[k]].ph, pos, nullptr)) e_.set_pos(L_NONE0 + k, pos);
+}
+
+void Screen::slide() {
+    const bool open = state_ >= 3 && state_ <= 5;
+    const int to = open ? slide_ + 1 : slide_ - 1;
+    if (to < 0 || to > SLIDE_FRAMES) return;
+    slide_ = to;
+    e_.drop(layout_drop(ps4_, slide_));
 }
 
 void Screen::help(int mode) {
@@ -401,6 +416,7 @@ void Screen::list_input() {
 
 void Screen::tick() {
     if (!pad_) return;
+    slide();
     if (ps4_) follow();
     switch (state_) {
         case 1:

@@ -88,6 +88,9 @@ constexpr int ICON_PRIO = 0xb, GLOW_PRIO = 8;
 constexpr float LAYOUT_SCALE = 0.86f;
 constexpr float LAYOUT_POS[3] = {960.0f * (1.0f - LAYOUT_SCALE), 64.0f, 0.0f};
 constexpr float LAYOUT_TOP = 68.0f, LAYOUT_BOTTOM = 988.0f;
+constexpr float LAYOUT_DROP[2] = {102.0f, 84.0f};
+constexpr int SLIDE_FRAMES = 10;
+float layout_drop(bool ps4, int slide);
 
 // FUN_00845be0: icons of a function; -1 for none.
 int icons(uint8_t func, int out[4]);
@@ -107,6 +110,7 @@ struct Engine {
     virtual bool ended(int layer) = 0;
     virtual bool placeholder(int comp, const char* name, float pos[3], float* opacity) = 0;
     virtual void set_pos(int layer, const float pos[3]) = 0;
+    virtual void drop(float) {}
     virtual void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3], float scale, int prio) = 0;
     virtual void sound(Sound s) = 0;
     virtual bool tap(int id) = 0;
@@ -161,6 +165,7 @@ private:
     int picture_hit();
     int list_hit();
     void follow();
+    void slide();
     void draw_glow(uint32_t id, const char* ph);
     float icon_scale(int comp, const char* ph) { return ps4_ ? e_.point_scale(comp, ph) : 1.0f; }
     void draw_icons(uint8_t func, const float pos[3], float opacity, uint32_t align, bool centred, bool joiner, float scale);
@@ -174,6 +179,7 @@ private:
     int cursor_ = 0;
     int list_cursor_ = 0;
     int warn_ = 0;
+    int slide_ = 0;
     int missing_[6] = {};
     int missing_n_ = 0;
 };

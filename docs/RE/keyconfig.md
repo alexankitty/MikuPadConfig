@@ -113,7 +113,11 @@ The mod (`src/screen.cpp` the 1.0.6 logic, `src/keycfg.cpp` the PC side):
   x 960: top y 122.5, bottom y 913.7. Every layer put at a placeholder (selection, cursors,
   `config_list_none`) gets the same scale, the icon sprites scale 0.86 (SprArgs +0x40 / +0x44, as
   FUN_14066f8f0 fills from the placeholder matrix) and the icon spacing 60 * 0.86. `config_warning`
-  stays centred and unscaled. FUN_1402928c0 lays placeholders out from the object's scene and frame
+  stays centred and unscaled. That height is only needed while the function list is open. With it closed the layout ends
+  at the icon row (y 122..783 with the Joy-Con grip, 151..790 with the PS4 controller), so it sits `LAYOUT_DROP`
+  (102 / 84 px) lower, centred between the tab bar (y 110) and the footer line (y 1000), its
+  bottom at y 885 / 874 above the banner. It slides up over `SLIDE_FRAMES` (10, the length of `config_list`'s in and
+  out) when the list opens and back down when it closes. FUN_1402928c0 lays placeholders out from the object's scene and frame
   without its transform, so the mod maps them itself; a probe on `p_config_ctrl01_rc` after the
   first placement logs whether they followed and then skips the mapping. LB / RB (ids 0xb / 0xc) on the picture
   give the tab back to the PC (its input runs and switches the tab). Key Config opens on the tab
@@ -157,7 +161,7 @@ The mod's session in `src/keycfg.cpp`:
   leaves; the PC's draw and input functions are not called while it shows. The heading's tab keys
   are drawn through the PC's glyph helper, and the 1.0.6 layout is scaled 0.86 and placed at
   (134.4, 64) (`sw::LAYOUT_SCALE` / `LAYOUT_POS`: layers, placeholders, icon sprites and spacing) to
-  sit between the heading and the title banner. LB / RB on the picture close it and run the
+  sit between the heading and the title banner, `LAYOUT_DROP` lower while the function list is closed. LB / RB on the picture close it and run the
   PC input, which switches the tab;
 * Initialize / Return call the owner callback with 0 / 2 (the PC's yes / no dialog, messages 1 /
   2), the dialog result function is swapped for that one call: Initialize -> yes puts the 1.0.6

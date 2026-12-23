@@ -329,6 +329,8 @@ struct Fake : sw::Engine {
         return created.count(comp) > 0;
     }
     void set_pos(int, const float*) override {}
+    float dropped = -1.0f;
+    void drop(float y) override { dropped = y; }
     void sprite(uint32_t id, uint32_t, uint32_t, const float* p, float scale, int) override {
         sprites++;
         sprite_ids.push_back(id);
@@ -502,6 +504,39 @@ static void layout_clears_the_pc_heading_and_banner() {
     CHECK(pair);
 }
 
+static void layout_is_centred_until_the_list_opens() {
+    const float edges[2][2] = {{122.0f, 783.0f}, {151.0f, 790.0f}};
+    for (bool ps4 : {false, true}) {
+        const float drop = sw::LAYOUT_DROP[ps4];
+        CHECK(std::fabs((edges[ps4][0] + edges[ps4][1]) / 2.0f + drop - (110.0f + 1000.0f) / 2.0f) <= 1.0f && edges[ps4][1] + drop < 921.0f);
+        Fake e;
+        sw::Screen s(e);
+        uint8_t pad[PHYS];
+        std::memcpy(pad, PAD_DEFAULT, PHYS);
+        s.init(pad, ps4);
+        CHECK(e.dropped == drop);
+        while (s.cursor() != 3) e.press(s, sw::IN_DOWN);
+        CHECK(e.dropped == drop);
+        e.press(s, sw::IN_OK, false);
+        CHECK(s.state() == 3 && e.dropped < drop && e.dropped > 0.0f);
+        e.ended_layers.insert(sw::L_LIST);
+        for (int i = 0; i < sw::SLIDE_FRAMES; i++) {
+            const float before = e.dropped;
+            s.tick();
+            CHECK(e.dropped < before || e.dropped == 0.0f);
+        }
+        CHECK(s.state() == 4 && e.dropped == 0.0f);
+        e.ended_layers.clear();
+        e.press(s, sw::IN_BACK, false);
+        CHECK(s.state() == 6 && e.dropped > 0.0f && e.dropped < drop);
+        for (int i = 0; i < sw::SLIDE_FRAMES; i++) s.tick();
+        CHECK(e.dropped == drop);
+        s.exit();
+        s.init(pad, ps4);
+        CHECK(e.dropped == drop);
+    }
+}
+
 static void screen_mouse() {
     Fake e;
     sw::Screen s(e);
@@ -636,6 +671,7 @@ int main(int argc, char** argv) {
     rewrite_keeps_other_lines(shipped);
     icons_and_required();
     screen_navigation();
+    layout_is_centred_until_the_list_opens();
     screen_mouse();
     screen_ps4();
     ps4_files();

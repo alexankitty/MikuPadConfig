@@ -124,9 +124,13 @@ int g_layout_moves = -1;
 void to_screen(float p[3]) {
     for (int k = 0; k < 2; k++) p[k] = sw::LAYOUT_POS[k] + sw::LAYOUT_SCALE * p[k];
 }
+float g_drop = 0.0f;
+float g_at[sw::L_COUNT][3] = {};
 void place(int l, const float pos[3]) {
     const float scale[3] = {sw::LAYOUT_SCALE, sw::LAYOUT_SCALE, 1.0f};
-    fn<void (*)(void*, const float*)>(pc::LAYER_POSITION)(obj(l), pos);
+    const float at[3] = {pos[0], pos[1] + g_drop, pos[2]};
+    std::memmove(g_at[l], pos, sizeof g_at[l]);
+    fn<void (*)(void*, const float*)>(pc::LAYER_POSITION)(obj(l), at);
     fn<void (*)(void*, const float*)>(pc::LAYER_SCALE)(obj(l), scale);
 }
 bool shifted(int l) {
@@ -245,10 +249,11 @@ struct PcEngine : sw::Engine {
         if (probe && layer_placeholder(obj(l), PROBE, after, nullptr)) {
             float moved[3] = {before[0], before[1], before[2]};
             to_screen(moved);
+            moved[1] += g_drop;
             g_layout_moves = std::fabs(after[1] - moved[1]) < std::fabs(after[1] - before[1]);
             config::log("controller screen at (%.1f, %.1f) scale %.2f (placeholders %s the layer transform: "
                         "%.1f -> %.1f)",
-                        sw::LAYOUT_POS[0], sw::LAYOUT_POS[1], sw::LAYOUT_SCALE, g_layout_moves ? "follow" : "ignore",
+                        sw::LAYOUT_POS[0], sw::LAYOUT_POS[1] + g_drop, sw::LAYOUT_SCALE, g_layout_moves ? "follow" : "ignore",
                         before[1], after[1]);
         }
     }
@@ -271,10 +276,16 @@ struct PcEngine : sw::Engine {
     bool placeholder(int comp, const char* name, float pos[3], float* opacity) override {
         if (!handle(comp) || !layer_placeholder(obj(comp), name, pos, opacity)) return false;
         if (shifted(comp) && !g_layout_moves) to_screen(pos);
+        else if (shifted(comp)) pos[1] -= g_drop;
         return true;
     }
     void set_pos(int l, const float pos[3]) override {
         if (handle(l)) place(l, pos);
+    }
+    void drop(float y) override {
+        g_drop = y;
+        for (int l = 0; l < sw::L_COUNT; l++)
+            if (l != sw::L_WARN && handle(l)) place(l, g_at[l]);
     }
     void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3], float k, int prio) override {
         alignas(16) uint8_t a[0x160];
@@ -288,7 +299,8 @@ struct PcEngine : sw::Engine {
         std::memcpy(a + 0x1c, &prio, 4);
         std::memcpy(a + 0x20, &res, 4);
         std::memcpy(a + 0x24, &res, 4);
-        std::memcpy(a + 0x34, pos, 12);
+        const float at[3] = {pos[0], pos[1] + g_drop, pos[2]};
+        std::memcpy(a + 0x34, at, 12);
         const float scale[2] = {sw::LAYOUT_SCALE * k, sw::LAYOUT_SCALE * k};
         std::memcpy(a + 0x40, scale, 8);
         fn<void (*)(void*)>(pc::SPR_DRAW)(a);
@@ -324,6 +336,7 @@ struct PcEngine : sw::Engine {
         if (half) std::memcpy(r + 2, half, 2 * sizeof(float));
         if (shifted(comp) && !g_layout_moves) {
             to_screen(r);
+            r[1] += g_drop;
             r[2] *= sw::LAYOUT_SCALE;
             r[3] *= sw::LAYOUT_SCALE;
         }
