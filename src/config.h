@@ -2,6 +2,7 @@
 #pragma once
 #include <atomic>
 #include <cstdint>
+#include <string>
 
 #include "model.h"
 
@@ -17,5 +18,6 @@ void reload(bool force);
 void current(uint8_t out[model::PHYS]);
 bool loaded();
 void store(const uint8_t pad[model::PHYS]);
+bool read_mod_file(const wchar_t* name, std::string& out);
 
 }  // namespace config

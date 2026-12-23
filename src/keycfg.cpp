@@ -13,6 +13,7 @@
 #include "hook.h"
 #include "model.h"
 #include "pc.h"
+#include "ps4.h"
 #include "screen.h"
 
 namespace keycfg {
@@ -60,7 +61,7 @@ void read_click() {
     g_click = true;
 }
 
-bool layer_rect(void* o, const char* name, float out[4]) {
+bool layer_rect(void* o, const char* name, float out[5]) {
     struct Map {
         uint8_t* head;
         uint64_t size;
@@ -84,6 +85,7 @@ bool layer_rect(void* o, const char* name, float out[4]) {
         out[1] = pos[1];
         out[2] = std::fabs(size[0]) * sx * 0.5f;
         out[3] = std::fabs(size[1]) * sy * 0.5f;
+        out[4] = sx;
     }
     uint8_t* node = reinterpret_cast<uint8_t**>(m.head)[1];
     while (!node[0x19]) {
@@ -232,9 +234,10 @@ void show_heading() {
 }
 
 struct PcEngine : sw::Engine {
+    bool ps4 = false;
     void create(int l, const char* name, int prio, int mode) override {
         free(l);
-        fn<void (*)(void*, const char*, int, int, int)>(pc::LAYER_CREATE)(obj(l), name, prio, mode, pc::SCENE);
+        fn<void (*)(void*, const char*, int, int, int)>(pc::LAYER_CREATE)(obj(l), name, prio, mode, ps4 && sw::ps4_layer(l) ? int(pc::PS4_SCENE) : pc::SCENE);
         if (!shifted(l) || !handle(l)) return;
         float before[3], after[3];
         bool probe = l == sw::L_CTRL && g_layout_moves < 0 && layer_placeholder(obj(l), PROBE, before, nullptr);
@@ -273,7 +276,7 @@ struct PcEngine : sw::Engine {
     void set_pos(int l, const float pos[3]) override {
         if (handle(l)) place(l, pos);
     }
-    void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3]) override {
+    void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3], float k, int prio) override {
         alignas(16) uint8_t a[0x160];
         std::memset(a, 0, sizeof a);
         fn<void* (*)(void*)>(pc::SPR_INIT)(a);
@@ -281,12 +284,12 @@ struct PcEngine : sw::Engine {
         std::memcpy(a + 4, &id, 4);
         std::memcpy(a + 8, &color, 4);
         std::memcpy(a + 0xc, &align, 4);
-        const int32_t prio = 0xb, res = 0xe;
+        const int32_t res = 0xe;
         std::memcpy(a + 0x1c, &prio, 4);
         std::memcpy(a + 0x20, &res, 4);
         std::memcpy(a + 0x24, &res, 4);
         std::memcpy(a + 0x34, pos, 12);
-        const float scale[2] = {sw::LAYOUT_SCALE, sw::LAYOUT_SCALE};
+        const float scale[2] = {sw::LAYOUT_SCALE * k, sw::LAYOUT_SCALE * k};
         std::memcpy(a + 0x40, scale, 8);
         fn<void (*)(void*)>(pc::SPR_DRAW)(a);
         fn<void (*)(void*)>(pc::SPR_RELEASE)(a + 0x158);
@@ -309,10 +312,16 @@ struct PcEngine : sw::Engine {
     void callback(int id) override;
     int style() override { return at<int32_t>(pc::OPTIONS + 0x28); }
     float scale() override { return sw::LAYOUT_SCALE; }
+    float point_scale(int comp, const char* name) override {
+        float r[5];
+        if (!handle(comp) || !layer_rect(obj(comp), name, r)) return 1.0f;
+        return shifted(comp) && g_layout_moves ? r[4] / sw::LAYOUT_SCALE : r[4];
+    }
     bool click() override { return g_click; }
-    bool inside(int comp, const char* name) override {
-        float r[4];
+    bool inside(int comp, const char* name, const float* half) override {
+        float r[5];
         if (!g_click || !handle(comp) || !layer_rect(obj(comp), name, r)) return false;
+        if (half) std::memcpy(r + 2, half, 2 * sizeof(float));
         if (shifted(comp) && !g_layout_moves) {
             to_screen(r);
             r[2] *= sw::LAYOUT_SCALE;
@@ -368,6 +377,7 @@ void end_session(const char* why) {
     g_session = false;
     g_waiting_dialog = false;
     g_dialog_kind = -1;
+    ps4::leave();
     config::log("key config left (%s)", why);
 }
 
@@ -430,6 +440,7 @@ void PcEngine::callback(int id) {
         fn<void (*)()>(pc::KC_STORE)();
         close_screen(false);
         g_session = false;
+        ps4::leave();
         config::log("key config left (complete)");
         cb(o, 1);
     }
@@ -452,6 +463,19 @@ void dialog_result(uintptr_t o, int r) {
     fn<void (*)(uintptr_t, int)>(pc::OWNER_DIALOG_FN)(o, r);
 }
 
+void open_screen(bool ps4) {
+    g_engine.ps4 = ps4;
+    g_screen.complete_ok = &complete_ok;
+    g_screen.init(g_edit, ps4);
+    float pos[3];
+    if (ps4 && !g_engine.placeholder(sw::L_CTRL, PROBE, pos, nullptr)) {
+        g_screen.exit();
+        ps4::drop("the game did not open its art");
+        return open_screen(false);
+    }
+    config::log("controller picture: %s", ps4 ? "PS4 controller" : "Joy-Con grip");
+}
+
 void start_session() {
     construct();
     config::current(g_backup);
@@ -459,23 +483,25 @@ void start_session() {
     g_session = true;
     g_waiting_dialog = false;
     g_dialog_kind = -1;
+    ps4::enter();
     config::log("key config entered: %s", model::describe(g_edit).c_str());
 }
 
-void sync() {
+bool sync() {
     if (!g_session) start_session();
+    ps4::poll();
     int32_t tab = at<int32_t>(pc::KC_TAB);
     int32_t popup = at<int32_t>(pc::KC_POPUP);
     if (tab != 0) {
         if (g_screen.active()) close_screen(true);
-        return;
+        return false;
     }
-    if (!g_screen.active() && popup == 0) {
-        hide_pc_layers();
-        show_heading();
-        g_screen.complete_ok = &complete_ok;
-        g_screen.init(g_edit);
-    }
+    if (g_screen.active() || popup != 0) return false;
+    hide_pc_layers();
+    show_heading();
+    if (ps4::wanted() && ps4::loading()) return true;
+    open_screen(ps4::wanted() && ps4::ready());
+    return false;
 }
 
 void input_hook() {
@@ -483,7 +509,7 @@ void input_hook() {
     uint32_t gap = g_frame - g_last_input;
     g_last_input = g_frame;
     if (!g_enabled || !kc_up()) return original();
-    sync();
+    if (sync()) return;
     if (g_waiting_dialog) {
         if (!g_dialog_done && gap <= 1) return;
         g_waiting_dialog = false;
@@ -525,8 +551,10 @@ void draw_hook() {
     auto original = fn<void (*)(void*)>(pc::KC_DRAW);
     g_last_draw = g_frame;
     if (!g_enabled || !kc_up()) return original(reinterpret_cast<void*>(pc::KC_OWNER));
-    sync();
-    if (g_screen.active()) {
+    const bool waiting = sync();
+    if (waiting) {
+        draw_tab_keys();
+    } else if (g_screen.active()) {
         g_screen.draw();
         draw_tab_keys();
     } else original(reinterpret_cast<void*>(pc::KC_OWNER));
@@ -545,7 +573,7 @@ const uint8_t GLYPH_PROLOGUE[19] = {0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x
                                     0x20, 0x55, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57};
 const uint8_t DIALOG_PROLOGUE[17] = {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9,
                                      0x85, 0xd2, 0x0f, 0x84, 0xa3, 0x00, 0x00, 0x00};
-const uint8_t MOUSE_TAP_THUNK[5] = {0xe9, 0xbb, 0x50, 0xd5, 0xfd};
+const uint8_t MOUSE_TAP_PROLOGUE[10] = {0x4c, 0x63, 0xc2, 0x49, 0x81, 0xf8, 0xa2, 0x00, 0x00, 0x00};
 const uint8_t INPUT_VALUE_PROLOGUE[8] = {0x83, 0xfa, 0x18, 0x73, 0x0b, 0x48, 0x63, 0xc2};
 const uint8_t LAYER_HIT_PROLOGUE[10] = {0x48, 0x89, 0x5c, 0x24, 0x18, 0x57, 0x48, 0x83, 0xec, 0x60};
 
@@ -580,15 +608,16 @@ bool install() {
         return false;
     }
     g_enabled = true;
-    g_mouse = hook::bytes_equal(pc::MOUSE_TAP, MOUSE_TAP_THUNK, sizeof MOUSE_TAP_THUNK) &&
-              hook::bytes_equal(pc::INPUT_VALUE, INPUT_VALUE_PROLOGUE, sizeof INPUT_VALUE_PROLOGUE) &&
-              hook::bytes_equal(pc::LAYER_HIT, LAYER_HIT_PROLOGUE, sizeof LAYER_HIT_PROLOGUE);
+    g_mouse = hook::shipped_or_hooked(pc::MOUSE_TAP, MOUSE_TAP_PROLOGUE, sizeof MOUSE_TAP_PROLOGUE) &&
+              hook::shipped_or_hooked(pc::INPUT_VALUE, INPUT_VALUE_PROLOGUE, sizeof INPUT_VALUE_PROLOGUE) &&
+              hook::shipped_or_hooked(pc::LAYER_HIT, LAYER_HIT_PROLOGUE, sizeof LAYER_HIT_PROLOGUE);
     if (!g_mouse) config::log("controller screen mouse off: mouse input code differs (other exe version?)");
     return true;
 }
 
 void frame() {
     g_frame++;
+    if (g_enabled) ps4::frame();
     if (!g_enabled || !g_session) return;
     if (!kc_up() || g_frame - g_last_draw > 3) end_session(kc_up() ? "no draw" : "owner exit");
 }

@@ -16,6 +16,12 @@ bool bytes_equal(uintptr_t addr, const uint8_t* want, size_t n) {
     return committed(addr) && committed(addr + n - 1) && std::memcmp(reinterpret_cast<void*>(addr), want, n) == 0;
 }
 
+bool shipped_or_hooked(uintptr_t addr, const uint8_t* want, size_t n) {
+    if (bytes_equal(addr, want, n)) return true;
+    const uint8_t* p = reinterpret_cast<const uint8_t*>(addr);
+    return committed(addr) && (p[0] == 0xe9 || (p[0] == 0xff && p[1] == 0x25) || (p[0] == 0x48 && p[1] == 0xb8));
+}
+
 static bool write_code(uintptr_t target, const uint8_t* bytes, size_t n) {
     DWORD old = 0;
     void* p = reinterpret_cast<void*>(target);

@@ -1,5 +1,6 @@
 // Host tests for the platform-independent parts (model, config, the 1.0.6 screen logic);
 // docs/RE/keyconfig.md#mikupadconfig.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "../src/model.h"
+#include "../src/ps4art.h"
 #include "../src/screen.h"
 
 static int g_fail = 0;
@@ -308,7 +310,13 @@ struct Fake : sw::Engine {
     int sprites = 0;
     float layout = 1.0f;
     std::vector<float> sprite_x;
-    void create(int l, const char* n, int, int) override { created[l] = n; }
+    std::vector<uint32_t> sprite_ids;
+    std::map<int, int> modes;
+    float point = 1.0f, last_scale = 0.0f;
+    void create(int l, const char* n, int, int mode) override {
+        created[l] = n;
+        modes[l] = mode;
+    }
     void replay(int, int) override {}
     void show(int) override {}
     void hide(int) override {}
@@ -321,8 +329,10 @@ struct Fake : sw::Engine {
         return created.count(comp) > 0;
     }
     void set_pos(int, const float*) override {}
-    void sprite(uint32_t, uint32_t, uint32_t, const float* p) override {
+    void sprite(uint32_t id, uint32_t, uint32_t, const float* p, float scale, int) override {
         sprites++;
+        sprite_ids.push_back(id);
+        last_scale = scale;
         sprite_x.push_back(p[0]);
     }
     void sound(sw::Sound s) override { sounds.push_back(s); }
@@ -331,11 +341,12 @@ struct Fake : sw::Engine {
     void callback(int id) override { callbacks.push_back(id); }
     int style() override { return 0; }
     float scale() override { return layout; }
+    float point_scale(int, const char*) override { return point; }
     bool clicking = false;
     int target_comp = -1;
     std::string target;
     bool click() override { return clicking; }
-    bool inside(int comp, const char* name) override { return clicking && comp == target_comp && target == name; }
+    bool inside(int comp, const char* name, const float*) override { return clicking && comp == target_comp && target == name; }
     void press(sw::Screen& s, int id, bool rep = true) {
         (rep ? repeats : taps).insert(id);
         s.input();
@@ -548,6 +559,58 @@ static void screen_mouse() {
     CHECK(s.cursor() == 1 && s.state() == 1 && !s.warning_open());
 }
 
+static void screen_ps4() {
+    Fake e;
+    e.point = 0.5f;
+    sw::Screen s(e);
+    uint8_t pad[PHYS];
+    std::memcpy(pad, PAD_DEFAULT, PHYS);
+    auto drawn = [&](uint32_t id) {
+        e.sprite_ids.clear();
+        s.draw();
+        return std::count(e.sprite_ids.begin(), e.sprite_ids.end(), id) > 0;
+    };
+    s.init(pad);
+    CHECK(!s.ps4() && !drawn(sw::PS4_LINE) && e.last_scale == 1.0f && e.modes[sw::L_CTRL] == 0);
+    e.click_at(s, sw::L_CTRL, "p_config_ctrl_cursor14_c");
+    CHECK(s.cursor() == 0);
+    s.exit();
+    s.init(pad, true);
+    CHECK(s.ps4() && drawn(sw::PS4_LINE) && e.last_scale == 0.5f && e.modes[sw::L_CTRL] == 2 && e.modes[sw::L_CTRL02] == 2);
+    std::set<std::string> cursors;
+    for (int i = 3; i < sw::PICTURE_N; i++) {
+        cursors.insert(sw::PS4_PICTURE[i].cursor_ph);
+        e.click_at(s, sw::L_CTRL, sw::PS4_PICTURE[i].cursor_ph);
+        CHECK(s.cursor() == i && s.state() == 1 && drawn(sw::PS4_PICTURE[i].glow));
+    }
+    CHECK(cursors.size() == 12 && s.cursor() == 14);
+    CHECK(sw::ps4_layer(sw::L_CTRL) && sw::ps4_layer(sw::L_NONE0 + 5) && !sw::ps4_layer(sw::L_MENU) && !sw::ps4_layer(sw::L_SEL0) && !sw::ps4_layer(sw::L_WARN));
+    s.exit();
+    s.init(pad);
+    CHECK(!s.ps4() && !drawn(sw::PS4_LINE));
+}
+
+static std::string file_text(const std::string& path) {
+    std::ifstream f(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), {}};
+}
+
+static void ps4_files() {
+    auto farc = [](const std::string& name) {
+        std::string f = "FArc" + std::string("\0\0\0\0\0\0\0\x10", 8) + name + std::string("\0\0\0\0\x40\0\0\0\x20", 9);
+        f[7] = char(f.size() - 8);
+        f.resize(0x60);
+        return f;
+    };
+    const std::string good = farc("spr_ps4_custom.bin");
+    CHECK(ps4art::farc_ok(good) && !ps4art::farc_ok(good.substr(0, 0x5f)) && !ps4art::farc_ok(farc("spr_ps4_cmn.bin")));
+    CHECK(!ps4art::farc_ok("") && !ps4art::farc_ok(std::string(0x60, '\0')) && !ps4art::aet_ok("") && !ps4art::aet_ok(std::string(0x60, '\x10')));
+    const std::string dump = "/mnt/storage/mikudata/PS4/Project DIVA Future Tone/rom_ps4_fix/rom/2d/", aet = file_text(dump + "aet_ps4_custom.bin"), spr = file_text(dump + "spr_ps4_custom.farc");
+    if (aet.empty() || spr.empty()) return;
+    CHECK(ps4art::aet_ok(aet) && !ps4art::aet_ok(aet.substr(0, aet.size() / 2)) && !ps4art::aet_ok(spr));
+    CHECK(ps4art::farc_ok(spr) && !ps4art::farc_ok(spr.substr(0, spr.size() / 2)) && !ps4art::farc_ok(aet));
+}
+
 static void complete_can_be_refused() {
     Fake e;
     sw::Screen s(e);
@@ -574,6 +637,8 @@ int main(int argc, char** argv) {
     icons_and_required();
     screen_navigation();
     screen_mouse();
+    screen_ps4();
+    ps4_files();
     complete_can_be_refused();
     layout_clears_the_pc_heading_and_banner();
     if (g_fail) {

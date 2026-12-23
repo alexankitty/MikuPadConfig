@@ -70,12 +70,14 @@ void log(const char* fmt, ...) {
 static bool read_file(const std::wstring& p, std::string& out) {
     FILE* f = _wfopen(p.c_str(), L"rb");
     if (!f) return false;
-    char buf[4096];
+    char buf[65536];
     size_t n;
     while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, n);
     std::fclose(f);
     return true;
 }
+
+bool read_mod_file(const wchar_t* name, std::string& out) { return read_file(path(name), out); }
 
 static bool stamp(const std::wstring& p, FILETIME& t) {
     WIN32_FILE_ATTRIBUTE_DATA d;

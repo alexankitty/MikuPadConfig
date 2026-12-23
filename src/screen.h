@@ -36,6 +36,17 @@ struct PicEntry {
 };
 constexpr int PICTURE_N = 15;
 extern const PicEntry PICTURE[PICTURE_N];
+
+// Future Tone's DualShock 4, aet_ps4_custom (FT FUN_004f8460); docs/RE/keyconfig.md#ps4-controller-in-mikupadconfig.
+struct Ps4Entry {
+    const char* cursor_ph;
+    const char* glow_ph;
+    uint32_t glow;
+};
+extern const Ps4Entry PS4_PICTURE[PICTURE_N];
+constexpr uint32_t PS4_LINE = 0xbf23;
+constexpr const char* PS4_LINE_PH = "p_cnt_img_line_c";
+bool ps4_layer(int layer);
 constexpr int RETURN_POS = 2;  // +0xa8
 
 // FUN_0083e230: list order (+0xe0).
@@ -49,6 +60,8 @@ struct ListEntry {
 };
 constexpr int LIST_N = 18;
 extern const ListEntry LIST[LIST_N];
+// Half a cell of the first row / of config_list, Joy-Con art and PS4 art.
+extern const float LIST_CELL[2][2][2];
 
 // FUN_0083ded0: display-only stick positions.
 struct StickEntry {
@@ -69,6 +82,7 @@ extern const Required REQUIRED[6];
 extern const uint32_t ICON_SPRITES[9][8];
 extern const uint32_t PLUS_SPRITES[3];
 constexpr float ICON_SPACING = 60.0f;  // DAT_00c0f06c
+constexpr int ICON_PRIO = 0xb, GLOW_PRIO = 8;
 
 // MM+ PC placement of the 1.0.6 layout; docs/RE/keyconfig.md#old-style-screen-in-mikupadconfig.
 constexpr float LAYOUT_SCALE = 0.86f;
@@ -93,15 +107,16 @@ struct Engine {
     virtual bool ended(int layer) = 0;
     virtual bool placeholder(int comp, const char* name, float pos[3], float* opacity) = 0;
     virtual void set_pos(int layer, const float pos[3]) = 0;
-    virtual void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3]) = 0;
+    virtual void sprite(uint32_t id, uint32_t color, uint32_t align, const float pos[3], float scale, int prio) = 0;
     virtual void sound(Sound s) = 0;
     virtual bool tap(int id) = 0;
     virtual bool repeat(int id) = 0;
     virtual void callback(int id) = 0;
     virtual int style() = 0;
     virtual float scale() { return 1.0f; }
+    virtual float point_scale(int, const char*) { return 1.0f; }
     virtual bool click() { return false; }
-    virtual bool inside(int, const char*) { return false; }
+    virtual bool inside(int, const char*, const float* = nullptr) { return false; }
 };
 
 // Input ids (MM+ PC FUN_14060b9b0's).
@@ -112,7 +127,7 @@ public:
     explicit Screen(Engine& e) : e_(e) {}
 
     // FUN_00845210 (init) / FUN_00845ac0 (resume) / FUN_00845b00(0) (exit).
-    void init(uint8_t* pad);
+    void init(uint8_t* pad, bool ps4 = false);
     void resume();
     void exit();
     // FUN_008432a0 then FUN_00843040.
@@ -131,6 +146,8 @@ public:
     bool warning_open() const { return warn_ != 0; }
     int missing_count() const { return missing_n_; }
     bool active() const { return pad_ != nullptr; }
+    bool ps4() const { return ps4_; }
+    const char* cursor_ph(int i) const { return ps4_ ? PS4_PICTURE[i].cursor_ph : PICTURE[i].cursor_ph; }
 
 private:
     void picture(int mode);   // FUN_00844500
@@ -143,10 +160,14 @@ private:
     void warning_input();
     int picture_hit();
     int list_hit();
-    void draw_icons(uint8_t func, const float pos[3], float opacity, uint32_t align, bool centred, bool joiner);
+    void follow();
+    void draw_glow(uint32_t id, const char* ph);
+    float icon_scale(int comp, const char* ph) { return ps4_ ? e_.point_scale(comp, ph) : 1.0f; }
+    void draw_icons(uint8_t func, const float pos[3], float opacity, uint32_t align, bool centred, bool joiner, float scale);
 
     Engine& e_;
     uint8_t* pad_ = nullptr;
+    bool ps4_ = false;
     int state_ = 0;
     int pic_mode_ = 0;
     int list_mode_ = 0;

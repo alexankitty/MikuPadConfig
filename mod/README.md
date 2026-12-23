@@ -17,6 +17,26 @@ DLL.
 
 To update, replace every file except `config.toml`: it holds your own button map.
 
+## PS4 controller picture (optional)
+
+The screen can show a PS4 controller instead of the Joy-Con grip. Its art is not in this mod or in
+Mega Mix+: it comes from your own copy of Project DIVA Future Tone for the PS4. Copy these two files,
+as they are, from the same folder of the game:
+
+| From Future Tone | To |
+|---|---|
+| `rom_ps4_fix_en/rom/2d/aet_ps4_custom.bin` | `mods/MikuPadConfig/rom/2d/aet_ps4_custom.bin` |
+| `rom_ps4_fix_en/rom/2d/spr_ps4_custom.farc` | `mods/MikuPadConfig/rom/2d/spr_ps4_custom.farc` |
+
+Make the folders `rom` and `2d` yourself. `rom_ps4_fix_en` has the help texts in English;
+`rom_ps4_fix` has the same two files in Japanese, as does Future Tone DX. Nothing needs converting,
+and no other file is needed.
+
+The PS4 controller then shows with every controller but a Nintendo one, and with none connected. When
+the game sees a Nintendo controller (the last one used, or the connected one while you are on the
+keyboard), the Joy-Con grip shows. With a file missing, cut short or swapped for another, the Joy-Con
+grip shows as before, and `MikuPadConfig.log` says which file. If you replace a file, restart the game. Delete the `rom` folder to go back.
+
 ## In the game
 
 Key Config's Controller tab shows the Switch screen with the PC game's leftover art: a controller
@@ -38,7 +58,7 @@ picture with each button's function, a menu (Initialize, Complete, Return) and t
   "Key Config" title / key help at the bottom.
 * LB / RB (L1 / R1, Q / E) switch to the Keyboard tab and back, as before. Leaving with Back on the
   Keyboard tab saves the controller map too.
-* The picture is the Switch's Joy-Con grip: buttons go by position (its X is the top face button,
+* The picture is the Switch's Joy-Con grip, or a PS4 controller (above): buttons go by position (its X is the top face button,
   Y the left one, A the right one, B the bottom one; Xbox Y / X / B / A, PlayStation Triangle /
   Square / Circle / Cross). The sticks are shown but only set in `config.toml`.
 * The game's own key help at the bottom (Revert to Default, Delete) stays; those keys do nothing

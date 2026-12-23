@@ -25,6 +25,28 @@ const PicEntry PICTURE[PICTURE_N] = {
     {0xa, "custom_cnt_a_sel", "p_cnt_eff_8_c", "p_config_ctrl_cursor12_c", "p_config_ctrl14_lc", 8, 0x200000, 8, 1, 0x10},
 };
 
+const Ps4Entry PS4_PICTURE[PICTURE_N] = {
+    {"", "", 0},
+    {"", "", 0},
+    {"", "", 0},
+    {"p_config_ctrl_cursor01_c", "p_cnt_eff_14_c", 0xbf2d},
+    {"p_config_ctrl_cursor02_c", "p_cnt_eff_13_c", 0xbf2c},
+    {"p_config_ctrl_cursor03_c", "p_cnt_eff_5_c", 0xbf27},
+    {"p_config_ctrl_cursor04_c", "p_cnt_eff_6_c", 0xbf28},
+    {"p_config_ctrl_cursor05_c", "p_cnt_eff_7_c", 0xbf27},
+    {"p_config_ctrl_cursor06_c", "p_cnt_eff_8_c", 0xbf28},
+    {"p_config_ctrl_cursor09_c", "p_cnt_eff_16_c", 0xbf2d},
+    {"p_config_ctrl_cursor10_c", "p_cnt_eff_15_c", 0xbf2c},
+    {"p_config_ctrl_cursor11_c", "p_cnt_eff_1_c", 0xbf26},
+    {"p_config_ctrl_cursor12_c", "p_cnt_eff_2_c", 0xbf26},
+    {"p_config_ctrl_cursor13_c", "p_cnt_eff_3_c", 0xbf26},
+    {"p_config_ctrl_cursor14_c", "p_cnt_eff_4_c", 0xbf26},
+};
+
+bool ps4_layer(int l) {
+    return l == L_CTRL02 || l == L_CTRL || l == L_CURSOR || l == L_LIST || l == L_LISTCUR || l == L_TXT || (l >= L_NONE0 && l < L_COUNT);
+}
+
 const ListEntry LIST[LIST_N] = {
     {19, "config_list_cursor01", "p_config_list01_c", false, 0, 12, 6},
     {20, "config_list_cursor01", "p_config_list02_c", false, 1, 13, 7},
@@ -45,6 +67,8 @@ const ListEntry LIST[LIST_N] = {
     {35, "config_list_cursor02", "p_config_list19_c", true, 18, 10, 4},
     {36, "config_list_cursor02", "p_config_list20_c", true, 19, 11, 5},
 };
+
+const float LIST_CELL[2][2][2] = {{{91.0f, 37.0f}, {131.0f, 36.0f}}, {{83.0f, 34.0f}, {137.0f, 34.0f}}};
 
 const StickEntry STICKS[4] = {
     {"p_config_ctrl07_rc", 0x800000, 4},
@@ -97,11 +121,12 @@ int missing(const uint8_t pad[model::PHYS], int out[6]) {
 
 static bool special(int key) { return key >= 0 && key <= 2; }
 
-void Screen::init(uint8_t* pad) {
+void Screen::init(uint8_t* pad, bool ps4) {
     pad_ = pad;
+    ps4_ = ps4;
     e_.create(L_MENU, "sub_menu_keyconfig", 2, 0);
-    e_.create(L_CTRL02, "ctrl_02", 6, 0);
-    e_.create(L_CTRL, "config_ctrl", 7, 0);
+    e_.create(L_CTRL02, "ctrl_02", 6, ps4_ ? 2 : 0);
+    e_.create(L_CTRL, "config_ctrl", 7, ps4_ ? 2 : 0);
     e_.create(L_CURSOR, "config_ctrl_cursor", 10, 0);
     for (int i = 0; i < PICTURE_N; i++) e_.create(L_SEL0 + i, PICTURE[i].sel, 8, 0);
     e_.create(L_LIST, "config_list", 7, 0);
@@ -147,8 +172,10 @@ void Screen::picture(int mode) {
     e_.hide(L_CURSOR);
     for (int i = 0; i < PICTURE_N; i++) e_.hide(L_SEL0 + i);
     if (mode == 0) return;
-    e_.visible(L_CTRL02, true);
-    e_.visible(L_CTRL, true);
+    for (int l : {L_CTRL02, L_CTRL}) {
+        if (ps4_) e_.show(l);
+        else e_.visible(l, true);
+    }
     int menu_sel = mode != 3 ? 3 : 5;
     for (int i = 0; i < PICTURE_N; i++) {
         const PicEntry& p = PICTURE[i];
@@ -168,11 +195,15 @@ void Screen::picture(int mode) {
             continue;
         }
         float pos[3];
-        if (!e_.placeholder(L_CTRL02, p.eff, pos, nullptr)) continue;
-        e_.create(L_SEL0 + i, p.sel, 0xc, 0);
-        e_.set_pos(L_SEL0 + i, pos);
-        e_.show(L_SEL0 + i);
-        if (p.cursor_ph[0] && e_.placeholder(L_CTRL, p.cursor_ph, pos, nullptr)) {
+        if (ps4_) {
+            e_.hide(L_SEL0 + i);
+        } else {
+            if (!e_.placeholder(L_CTRL02, p.eff, pos, nullptr)) continue;
+            e_.create(L_SEL0 + i, p.sel, 0xc, 0);
+            e_.set_pos(L_SEL0 + i, pos);
+            e_.show(L_SEL0 + i);
+        }
+        if (cursor_ph(i)[0] && e_.placeholder(L_CTRL, cursor_ph(i), pos, nullptr)) {
             e_.create(L_CURSOR, "config_ctrl_cursor", 10, cur_mode);
             e_.set_pos(L_CURSOR, pos);
             e_.show(L_CURSOR);
@@ -193,6 +224,13 @@ void Screen::warnings(bool on) {
         e_.show(L_NONE0 + n);
         n++;
     }
+}
+
+void Screen::follow() {
+    float pos[3];
+    if (!special(PICTURE[cursor_].key) && e_.placeholder(L_CTRL, cursor_ph(cursor_), pos, nullptr)) e_.set_pos(L_CURSOR, pos);
+    for (int k = 0; k < missing_n_; k++)
+        if (e_.placeholder(L_CTRL, REQUIRED[missing_[k]].ph, pos, nullptr)) e_.set_pos(L_NONE0 + k, pos);
 }
 
 void Screen::help(int mode) {
@@ -240,7 +278,7 @@ int Screen::picture_hit() {
     int hit = -1;
     for (int i = 0; i < PICTURE_N; i++) {
         const PicEntry& p = PICTURE[i];
-        if (special(p.key) ? e_.inside(L_MENU, p.eff) : e_.inside(L_CTRL, p.cursor_ph)) hit = i;
+        if (special(p.key) ? e_.inside(L_MENU, p.eff) : e_.inside(L_CTRL, cursor_ph(i))) hit = i;
     }
     return hit;
 }
@@ -249,7 +287,7 @@ int Screen::list_hit() {
     if (!e_.click()) return -1;
     int hit = -1;
     for (int j = 0; j < LIST_N; j++)
-        if (e_.inside(LIST[j].in_list ? L_LIST : L_CTRL, LIST[j].ph)) hit = j;
+        if (e_.inside(LIST[j].in_list ? L_LIST : L_CTRL, LIST[j].ph, LIST_CELL[ps4_][LIST[j].in_list])) hit = j;
     return hit;
 }
 
@@ -363,6 +401,7 @@ void Screen::list_input() {
 
 void Screen::tick() {
     if (!pad_) return;
+    if (ps4_) follow();
     switch (state_) {
         case 1:
             if (warn_ == 2 && e_.ended(L_WARN)) {
@@ -392,33 +431,42 @@ void Screen::tick() {
     }
 }
 
-void Screen::draw_icons(uint8_t func, const float pos[3], float opacity, uint32_t align, bool centred, bool joiner) {
+void Screen::draw_glow(uint32_t id, const char* ph) {
+    float pos[3], op = 1;
+    if (id && e_.placeholder(L_CTRL02, ph, pos, &op)) e_.sprite(id, uint32_t(int(op * 255.0f)) << 24 | 0xffffff, 0x400000, pos, icon_scale(L_CTRL02, ph), GLOW_PRIO);
+}
+
+void Screen::draw_icons(uint8_t func, const float pos[3], float opacity, uint32_t align, bool centred, bool joiner, float scale) {
     int ic[4];
     int n = icons(func, ic);
     if (n < 1) return;
     int style = e_.style();
     if (style < 0 || style >= 9) style = 0;
     uint32_t color = uint32_t(int(opacity * 255.0f)) << 24 | 0xffffff;
-    const float spacing = ICON_SPACING * e_.scale();
+    const float spacing = ICON_SPACING * e_.scale() * scale;
     float x = pos[0], step = n < 2 ? 0 : spacing;
     if (centred && n >= 2) x += float(n - 1) * spacing * -0.5f;
     else if (!centred && n >= 2 && align == 0x800000) x -= float(n - 1) * spacing;
     for (int k = 0; k < n; k++) {
         float p[3] = {x + step * float(k), pos[1], pos[2]};
-        e_.sprite(ICON_SPRITES[style][ic[k]], color, align, p);
+        e_.sprite(ICON_SPRITES[style][ic[k]], color, align, p, scale, ICON_PRIO);
     }
-    if (joiner && n > 1) e_.sprite(PLUS_SPRITES[n - 2], color, align, pos);
+    if (joiner && n > 1) e_.sprite(PLUS_SPRITES[n - 2], color, align, pos, scale, ICON_PRIO);
 }
 
 void Screen::draw() {
     if (!pad_) return;
     if (pic_mode_ != 0) {
+        if (ps4_) {
+            draw_glow(PS4_LINE, PS4_LINE_PH);
+            draw_glow(PS4_PICTURE[cursor_].glow, PS4_PICTURE[cursor_].glow_ph);
+        }
         for (int i = 0; i < PICTURE_N; i++) {
             const PicEntry& p = PICTURE[i];
             if (special(p.key) || p.phys >= model::PHYS) continue;
             float pos[3], op = 1;
             if (!e_.placeholder(L_CTRL, p.func_ph, pos, &op)) continue;
-            draw_icons(pad_[p.phys], pos, op, p.align, false, true);
+            draw_icons(pad_[p.phys], pos, op, p.align, false, true, icon_scale(L_CTRL, p.func_ph));
         }
         for (const StickEntry& s : STICKS) {
             float pos[3], op = 1;
@@ -427,14 +475,14 @@ void Screen::draw() {
             if (icons(s.func, ic) != 1) continue;
             int style = e_.style();
             if (style < 0 || style >= 9) style = 0;
-            e_.sprite(ICON_SPRITES[style][ic[0]], uint32_t(int(op * 255.0f)) << 24 | 0xffffff, s.align, pos);
+            e_.sprite(ICON_SPRITES[style][ic[0]], uint32_t(int(op * 255.0f)) << 24 | 0xffffff, s.align, pos, icon_scale(L_CTRL, s.ph), ICON_PRIO);
         }
     }
     if (list_mode_ != 0) {
         for (const ListEntry& l : LIST) {
             float pos[3], op = 1;
             if (!e_.placeholder(l.in_list ? L_LIST : L_CTRL, l.ph, pos, &op)) continue;
-            draw_icons(l.func, pos, op, 0x400000, true, true);
+            draw_icons(l.func, pos, op, 0x400000, true, true, icon_scale(l.in_list ? L_LIST : L_CTRL, l.ph));
         }
     }
 }

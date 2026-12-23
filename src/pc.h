@@ -57,6 +57,23 @@ constexpr uintptr_t AET_SET_VISIBLE = 0x1402ca390;
 constexpr uintptr_t AET_GET_VISIBLE = 0x1402ca4f0;
 constexpr int SCENE = 0x522;
 
+// AET / sprite sets: FUN_1402c9fa0 (set, path) / FUN_1405b4770 (set, name range) load, FUN_1402ca020 / FUN_1405b4810 loading,
+// FUN_1402ca040 / FUN_1405b48b0 unload; database entries FUN_140294450 / FUN_140294590 / FUN_1405bc600.
+constexpr uintptr_t AET_LOAD = 0x1402c9fa0;
+constexpr uintptr_t AET_LOADING = 0x1402ca020;
+constexpr uintptr_t AET_UNLOAD = 0x1402ca040;
+constexpr uintptr_t AET_SET_INFO = 0x140294450;
+constexpr uintptr_t AET_SCENE_INFO = 0x140294590;
+constexpr uintptr_t SPR_LOAD = 0x1405b4770;
+constexpr uintptr_t SPR_LOADING = 0x1405b4810;
+constexpr uintptr_t SPR_UNLOAD = 0x1405b48b0;
+constexpr uintptr_t SPR_SET_INFO = 0x1405bc600;
+constexpr uint32_t PS4_AET_SET = 0x4da, PS4_SCENE = 0x4fb, PS4_SPR_SET = 0xec8;
+// Input object +0x2e8 last device, +0x2d0 connected pad; FUN_1402acaa0 their glyph family.
+constexpr uintptr_t PAD_FAMILY = 0x1402acaa0;
+constexpr uintptr_t INPUT_LAST = 0x2e8, INPUT_CONNECTED = 0x2d0;
+constexpr int FAMILY_SWITCH = 2, FAMILY_KEYBOARD = 4;
+
 // Sprites: SprArgs 0x160 (FUN_1405b78d0 / FUN_1405b7930 init, FUN_1405b49c0 draw, FUN_1402bc7a0
 // releases +0x158; +0x34 position, +0x40 scale), as FUN_14066f8f0.
 constexpr uintptr_t SPR_INIT = 0x1405b78d0;
