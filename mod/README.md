@@ -5,18 +5,17 @@ Skyth) for Hatsune Miku: Project DIVA Mega Mix+ on PC. In the rhythm game, contr
 Switch version's per-button binding: each physical input does one function (a note, a slide, or a
 multi-press). The keyboard keeps the game's own Key Config. The Switch's controller binding screen
 is back in the game: Customization -> Game/Control Config -> Key Config, Controller tab. Part of
-the [miku](../../README.md) project; source in `native/MikuPadConfig` (C++, built with MinGW-w64;
+the miku project; source in `native/MikuPadConfig` (C++, built with MinGW-w64;
 no hooking library). `THIRD_PARTY.txt` holds the notices of the MinGW-w64 runtime built into the
 DLL.
 
 ## Install
 
-1. Copy this folder (`config.toml`, `diva_padcfg.dll`) to the game's `mods/` folder.
+1. Put this `MikuPadConfig` folder in the game's `mods/` folder.
 2. Add `"MikuPadConfig"` to `priority` in the game's own `config.toml` (DivaModLoader loads only
    the mods listed there).
 
-`tools/refcap/install-padcfg.sh` builds the DLL and copies it there (an existing `config.toml` in
-the game's mod folder is kept).
+To update, replace every file except `config.toml`: it holds your own button map.
 
 ## In the game
 
