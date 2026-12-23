@@ -1,7 +1,6 @@
 # MikuPadConfig (diva_padcfg.dll) for DivaModLoader: MinGW-w64, static runtime (no extra DLLs).
 #   make -j 16          build/diva_padcfg.dll
 #   make test           host tests (model, config, the 1.0.6 screen logic)
-# tools/refcap/install-padcfg.sh builds it and installs the mod. docs/code/padcfg.md
 NICE ?= nice -n 19
 CXX_WIN ?= x86_64-w64-mingw32-g++
 CXX_HOST ?= g++
@@ -24,7 +23,7 @@ $(B)/tests: tests/tests.cpp src/model.cpp src/screen.cpp src/ps4art.cpp $(HDR) |
 	$(NICE) $(CXX_HOST) $(CXXFLAGS) -g tests/tests.cpp src/model.cpp src/screen.cpp src/ps4art.cpp -o $@
 
 test: $(B)/tests
-	./$(B)/tests ../../mods/MikuPadConfig/config.toml
+	./$(B)/tests mod/config.toml
 
 $(B) $(B)/win:
 	mkdir -p $@

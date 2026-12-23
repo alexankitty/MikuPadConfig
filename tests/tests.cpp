@@ -624,7 +624,7 @@ static void complete_can_be_refused() {
 }
 
 int main(int argc, char** argv) {
-    const char* shipped = argc > 1 ? argv[1] : "../../mods/MikuPadConfig/config.toml";
+    const char* shipped = argc > 1 ? argv[1] : "mod/config.toml";
     button_lists_follow_the_slot_groups();
     default_slots_are_distinct_per_group();
     held_maps_through_the_buttons();

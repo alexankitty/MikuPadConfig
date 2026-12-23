@@ -5,7 +5,7 @@ Skyth) for Hatsune Miku: Project DIVA Mega Mix+ on PC. In the rhythm game, contr
 Switch version's per-button binding: each physical input does one function (a note, a slide, or a
 multi-press). The keyboard keeps the game's own Key Config. The Switch's controller binding screen
 is back in the game: Customization -> Game/Control Config -> Key Config, Controller tab. Part of
-the miku project; source in `native/MikuPadConfig` (C++, built with MinGW-w64;
+the miku project, with a repository of its own, MikuPadConfig (C++, built with MinGW-w64;
 no hooking library). `THIRD_PARTY.txt` holds the notices of the MinGW-w64 runtime built into the
 DLL.
 
@@ -90,5 +90,5 @@ The right stick's down direction is read from the axes on Steam Input controller
 game's own bit for it reports the right stick's right instead. The screen replaces Key Config's
 input and draw calls (two jump thunks) while the Controller tab shows, and uses the game's own
 dialogs for Initialize / Return. The mod checks the game's build first and hooks nothing on any
-other version (see the log). Details: `docs/RE/keyconfig.md` (MikuPadConfig) in the miku
+other version (see the log). Details: `docs/RE/keyconfig.md` in the MikuPadConfig
 repository.
