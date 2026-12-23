@@ -2,13 +2,13 @@
 
 A [DivaModLoader](https://github.com/blueskythlikesclouds/DivaModLoader) mod for Hatsune Miku: Project DIVA Mega Mix+ on PC. Replaces the new, limited controller config screen with the old style controller binding interface seen in MM/FT.
 
-<img width="2560" height="1440" alt="Screenshot_20261223_123230" src="https://github.com/user-attachments/assets/b80d215a-aa1d-483d-bac8-6991f5c7bbe9" />
+<img width="2560" height="1440" alt="image" src="https://github.com/user-attachments/assets/859c8213-0b84-47bc-b55e-20d0c6b402b7" />
 <img width="2560" height="1440" alt="Screenshot_20261223_123203" src="https://github.com/user-attachments/assets/7aa3a1a2-d5e0-4e85-8ea0-991a41c6a9dc" />
 
 
 ## PS4 controller picture (optional)
 
-<img width="2560" height="1440" alt="Screenshot_20261223_123145" src="https://github.com/user-attachments/assets/b9852040-8da3-4be8-a30e-a969d90034e9" />
+<img width="2560" height="1440" alt="image" src="https://github.com/user-attachments/assets/aafa888e-20c3-4997-bd77-8f9ac9795d71" />
 
 The mod will show a nintendo controller by default as MM+ still ships the art for it. If you want to display a more accurate controller, you will need to get the PS4 FutureTone assets from a dump of the game and add them to the mod folder shown below.
 
