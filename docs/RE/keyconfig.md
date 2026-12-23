@@ -115,8 +115,8 @@ The mod (`src/screen.cpp` the 1.0.6 logic, `src/keycfg.cpp` the PC side):
   FUN_14066f8f0 fills from the placeholder matrix) and the icon spacing 60 * 0.86. `config_warning`
   stays centred and unscaled. That height is only needed while the function list is open. With it closed the layout ends
   at the icon row (y 122..783 with the Joy-Con grip, 151..790 with the PS4 controller), so it sits `LAYOUT_DROP`
-  (102 / 84 px) lower, centred between the tab bar (y 110) and the footer line (y 1000), its
-  bottom at y 885 / 874 above the banner. It slides up over `SLIDE_FRAMES` (10, the length of `config_list`'s in and
+  (63 / 45 px) lower, centred between the tab bar (y 110) and the title banner (y 921), with
+  75 / 86 px free on each side; centred on the footer line (y 1000) it looks too low, as the banner fills part of that space. It slides up over `SLIDE_FRAMES` (10, the length of `config_list`'s in and
   out) when the list opens and back down when it closes. FUN_1402928c0 lays placeholders out from the object's scene and frame
   without its transform, so the mod maps them itself; a probe on `p_config_ctrl01_rc` after the
   first placement logs whether they followed and then skips the mapping. LB / RB (ids 0xb / 0xc) on the picture

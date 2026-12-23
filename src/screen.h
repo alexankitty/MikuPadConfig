@@ -88,7 +88,7 @@ constexpr int ICON_PRIO = 0xb, GLOW_PRIO = 8;
 constexpr float LAYOUT_SCALE = 0.86f;
 constexpr float LAYOUT_POS[3] = {960.0f * (1.0f - LAYOUT_SCALE), 64.0f, 0.0f};
 constexpr float LAYOUT_TOP = 68.0f, LAYOUT_BOTTOM = 988.0f;
-constexpr float LAYOUT_DROP[2] = {102.0f, 84.0f};
+constexpr float LAYOUT_DROP[2] = {63.0f, 45.0f};
 constexpr int SLIDE_FRAMES = 10;
 float layout_drop(bool ps4, int slide);
 

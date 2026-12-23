@@ -508,7 +508,7 @@ static void layout_is_centred_until_the_list_opens() {
     const float edges[2][2] = {{122.0f, 783.0f}, {151.0f, 790.0f}};
     for (bool ps4 : {false, true}) {
         const float drop = sw::LAYOUT_DROP[ps4];
-        CHECK(std::fabs((edges[ps4][0] + edges[ps4][1]) / 2.0f + drop - (110.0f + 1000.0f) / 2.0f) <= 1.0f && edges[ps4][1] + drop < 921.0f);
+        CHECK(std::fabs((edges[ps4][0] + edges[ps4][1]) / 2.0f + drop - (110.0f + 921.0f) / 2.0f) <= 1.0f);
         Fake e;
         sw::Screen s(e);
         uint8_t pad[PHYS];
