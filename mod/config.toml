@@ -1,8 +1,8 @@
 enabled = true
 name = "MikuPadConfig"
-description = "Controllers use the Switch version's per-button binding in play (the [pad] table below, reloaded when this file changes); the keyboard keeps the game's own Key Config."
-version = "0.1"
-date = "15.11.2026"
+description = "Reimplements the missing controller binding interface from MM/FT."
+version = "1.0"
+date = "23.11.2026"
 author = "miku"
 include = ["."]
 dll = ["diva_padcfg.dll"]
