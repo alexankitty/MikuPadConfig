@@ -3,6 +3,21 @@
 A [DivaModLoader](https://github.com/blueskythlikesclouds/DivaModLoader) mod for Hatsune Miku: Project DIVA Mega Mix+ on PC. It brings back the Switch
 version's controller binding, one function per button, with its screen in Key Config. What it does and how to install it: [mod/README.md](mod/README.md).
 
+## PS4 controller picture (optional)
+
+Key Config can show a PS4 controller instead of the Joy-Con grip. The art is not included: copy these two files, unchanged, from your own copy of
+Project DIVA Future Tone for the PS4 into the installed mod's folder, making the `rom` and `2d` folders yourself.
+
+| From Future Tone | To |
+|---|---|
+| `rom_ps4_fix_en/rom/2d/aet_ps4_custom.bin` | `mods/MikuPadConfig/rom/2d/aet_ps4_custom.bin` |
+| `rom_ps4_fix_en/rom/2d/spr_ps4_custom.farc` | `mods/MikuPadConfig/rom/2d/spr_ps4_custom.farc` |
+
+It shows with every controller but a Nintendo one. With a file missing, the Joy-Con grip stays. More in
+[mod/README.md](mod/README.md#ps4-controller-picture-optional).
+
+## Build
+
 ```sh
 make -j 16          # build/diva_padcfg.dll
 make test           # host tests
